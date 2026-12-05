@@ -1,1492 +1,1180 @@
 <!DOCTYPE html>
-<html lang="ja" class="dark">
+<html lang="ja">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LayerMix Studio — 音声重ね合わせ＆マルチトラックミキサー</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-          },
-          colors: {
-            canvas: '#090d16',
-            panel: '#111827',
-            surface: '#1a2336',
-            line: '#263248',
-          }
-        }
-      }
-    };
-  </script>
+  <title>MultiTrack Audio Mixer — 音声重ね合わせスタジオ</title>
   <style>
-    /* カスタムスクロールバーとレンジスライダーの洗練 */
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #161922;
+      --bg-panel: #1c202c;
+      --bg-track: #232838;
+      --border-color: #2e3448;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --danger: #ef4444;
+      --success: #10b981;
+      --warning: #f59e0b;
+    }
+
     * {
       box-sizing: border-box;
-    }
-    body {
-      background-color: #090d16;
-      color: #f1f5f9;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      overflow-x: hidden;
-    }
-    ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #0d1320;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #27354f;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #3b4f75;
+      margin: 0;
+      padding: 0;
     }
 
-    input[type="range"].mixer-slider {
-      -webkit-appearance: none;
-      appearance: none;
-      background: transparent;
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    /* 画面全体ドラッグオーバー表示 */
+    body.dragging-over::after {
+      content: "ここに音声ファイルをドロップしてトラックを追加";
+      position: fixed;
+      inset: 12px;
+      background: rgba(99, 102, 241, 0.18);
+      border: 3px dashed #818cf8;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #ffffff;
+      z-index: 9999;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    header {
+      background-color: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .brand span {
+      font-size: 0.75rem;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+    }
+
+    .transport-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      color: var(--text-primary);
+      background: var(--bg-track);
+      border: 1px solid var(--border-color);
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #052e16;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    .btn-record.recording {
+      background: var(--danger);
+      color: #fff;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .time-display {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #090b10;
+      border: 1px solid var(--border-color);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      color: #38bdf8;
+      min-width: 145px;
+      text-align: center;
+    }
+
+    .toolbar-sub {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 0.82rem;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .control-group label {
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
       cursor: pointer;
     }
-    input[type="range"].mixer-slider::-webkit-slider-runnable-track {
-      height: 6px;
-      border-radius: 9999px;
-      background: #25324a;
-    }
-    input[type="range"].mixer-slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 14px;
-      height: 14px;
-      border-radius: 9999px;
-      background: #38bdf8;
-      border: 2px solid #090d16;
-      margin-top: -4px;
-      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
-      transition: transform 0.12s ease, background-color 0.12s ease;
-    }
-    input[type="range"].mixer-slider::-webkit-slider-thumb:hover {
-      transform: scale(1.15);
-      background: #7dd3fc;
-    }
-    input[type="range"].mixer-slider::-moz-range-track {
-      height: 6px;
-      border-radius: 9999px;
-      background: #25324a;
-    }
-    input[type="range"].mixer-slider::-moz-range-thumb {
-      width: 14px;
-      height: 14px;
-      border-radius: 9999px;
-      background: #38bdf8;
-      border: 2px solid #090d16;
+
+    .main-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 20px;
+      gap: 14px;
+      max-width: 1600px;
+      width: 100%;
+      margin: 0 auto;
     }
 
-    .drop-active {
-      border-color: #38bdf8 !important;
-      background-color: rgba(56, 189, 248, 0.08) !important;
+    .drop-zone {
+      border: 2px dashed var(--border-color);
+      background: rgba(28, 32, 44, 0.6);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .drop-zone:hover, .drop-zone.active {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.12);
+    }
+
+    .drop-zone p {
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+
+    .drop-zone small {
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+    }
+
+    /* タイムライン全体 */
+    .studio-workspace {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ruler-row {
+      display: flex;
+      border-bottom: 1px solid var(--border-color);
+      background: #12151e;
+      height: 30px;
+    }
+
+    .ruler-sidebar-spacer {
+      width: 290px;
+      min-width: 290px;
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      justify-content: space-between;
+    }
+
+    .timeline-scroll-area {
+      flex: 1;
+      overflow-x: auto;
+      position: relative;
+    }
+
+    #rulerCanvas {
+      display: block;
+      height: 30px;
+      cursor: pointer;
+    }
+
+    .tracks-container {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .empty-state {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    .track-row {
+      display: flex;
+      border-bottom: 1px solid var(--border-color);
+      min-height: 118px;
+      background: var(--bg-panel);
+    }
+
+    .track-row:last-child {
+      border-bottom: none;
+    }
+
+    .track-controls {
+      width: 290px;
+      min-width: 290px;
+      padding: 10px 12px;
+      border-right: 1px solid var(--border-color);
+      background: var(--bg-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .track-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .track-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .track-color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .track-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .btn-mini {
+      padding: 3px 7px;
+      font-size: 0.72rem;
+      border-radius: 5px;
+    }
+
+    .btn-mini.active-mute {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+
+    .btn-mini.active-solo {
+      background: var(--warning);
+      border-color: var(--warning);
+      color: #000;
+    }
+
+    .track-sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+    }
+
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .slider-item span {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .slider-item input[type="range"] {
+      width: 100%;
+      height: 4px;
+    }
+
+    .track-lane-wrapper {
+      flex: 1;
+      overflow-x: auto;
+      position: relative;
+      background-image: linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 50px 100%;
+    }
+
+    .track-lane {
+      position: relative;
+      height: 100%;
+      min-height: 118px;
+    }
+
+    .audio-clip {
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      overflow: hidden;
+      cursor: grab;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .audio-clip:active {
+      cursor: grabbing;
+    }
+
+    .clip-label {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      background: rgba(0, 0, 0, 0.38);
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    .clip-canvas {
+      width: 100%;
+      flex: 1;
+      display: block;
+      pointer-events: none;
+    }
+
+    .playhead-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #f43f5e;
+      pointer-events: none;
+      z-index: 20;
+      box-shadow: 0 0 8px rgba(244, 63, 94, 0.8);
+    }
+
+    .status-toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      z-index: 1000;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+      pointer-events: none;
+    }
+
+    .status-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 768px) {
+      .ruler-sidebar-spacer, .track-controls {
+        width: 210px;
+        min-width: 210px;
+      }
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-canvas text-slate-100 selection:bg-sky-500/30 selection:text-sky-200">
+<body>
 
-  <!-- 上部ヘッダー：タイトル・ステータス・GitHub Pages案内トリガー -->
-  <header class="border-b border-line bg-panel/90 backdrop-blur sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-sky-500/15 shrink-0">
-          <!-- ミキサーアイコン SVG -->
-          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" y1="21" x2="4" y2="14"></line>
-            <line x1="4" y1="10" x2="4" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12" y2="3"></line>
-            <line x1="20" y1="21" x2="20" y2="16"></line>
-            <line x1="20" y1="12" x2="20" y2="3"></line>
-            <line x1="1" y1="14" x2="7" y2="14"></line>
-            <line x1="9" y1="8" x2="15" y2="8"></line>
-            <line x1="17" y1="16" x2="23" y2="16"></line>
-          </svg>
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">LayerMix Studio</h1>
-            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Web Audio WAV</span>
-          </div>
-          <p class="text-xs text-slate-400 truncate">複数音声の重ね合わせ・オフセット調整・マイク録音・WAV書き出し</p>
-        </div>
-      </div>
+  <header>
+    <div class="brand">
+      <h1>MultiTrack Audio Mixer</h1>
+      <span>ブラウザ完結・音声合成</span>
+    </div>
 
-      <div class="flex items-center gap-2">
-        <button id="btnToggleGuide" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-surface hover:bg-slate-700/80 text-slate-200 border border-line transition flex items-center gap-1.5">
-          <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-          <span>使い方 / GitHub公開</span>
-        </button>
-      </div>
+    <div class="transport-bar">
+      <button id="btnAddFiles" class="btn-primary">＋ 音声を追加</button>
+      <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" multiple hidden />
+
+      <button id="btnRecord" class="btn-record">● マイク録音</button>
+      <button id="btnPlayPause">▶ 再生</button>
+      <button id="btnStop">■ 停止</button>
+
+      <div class="time-display" id="timeDisplay">00:00.0 / 00:00.0</div>
+
+      <button id="btnExportWav" class="btn-success" disabled>⬇ WAV書き出し</button>
     </div>
   </header>
 
-  <!-- ステータス＆通知バナー領域（alert()代替） -->
-  <div id="toastContainer" class="max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 empty:pt-0 space-y-2 z-20"></div>
+  <div class="toolbar-sub">
+    <div class="control-group">
+      <label>
+        マスター音量:
+        <input type="range" id="masterVolume" min="0" max="1.5" step="0.01" value="1" />
+        <span id="masterVolumeVal">100%</span>
+      </label>
 
-  <!-- 折りたたみ可能な使い方＆GitHub Pages公開ガイド -->
-  <section id="guidePanel" class="hidden max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3">
-    <div class="rounded-2xl bg-panel border border-sky-500/30 p-4 sm:p-5 text-sm text-slate-300 space-y-3 shadow-xl">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-white flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-          クイックガイド ＆ GitHub Pages 公開手順
-        </h2>
-        <button id="btnCloseGuide" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded-lg hover:bg-surface">閉じる</button>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
-        <div class="rounded-xl bg-surface/80 p-3.5 border border-line space-y-1.5">
-          <div class="font-semibold text-sky-300">1. 音声の重ね合わせ方</div>
-          <p>「音声を追加」から MP3 / WAV / OGG / M4A 等を選択またはドラッグ＆ドロップするか、「マイク録音」で声を収録してください。</p>
-          <p>各トラックで<strong>音量</strong>・<strong>パン(L/R)</strong>・<strong>開始オフセット(秒)</strong>・<strong>ループ</strong>・<strong>M(ミュート)</strong>・<strong>S(ソロ)</strong>を個別に調整できます。</p>
+      <label>
+        タイムライン拡大:
+        <input type="range" id="zoomSlider" min="20" max="200" step="5" value="60" />
+        <span id="zoomVal">60 px/秒</span>
+      </label>
+
+      <label>
+        <input type="checkbox" id="loopCheckbox" /> ループ再生
+      </label>
+    </div>
+
+    <div class="control-group">
+      <button id="btnClearAll" class="btn-danger btn-mini">全トラック削除</button>
+    </div>
+  </div>
+
+  <div class="main-container">
+    <div class="drop-zone" id="dropZone">
+      <p><strong>ここに複数の音声ファイルをドラッグ＆ドロップ</strong>（またはクリックして選択）</p>
+      <small>対応形式: MP3 / WAV / OGG / M4A / FLAC / WebM — 波形クリップを左右にドラッグして開始タイミングを調整できます</small>
+    </div>
+
+    <div class="studio-workspace">
+      <div class="ruler-row">
+        <div class="ruler-sidebar-spacer">
+          <span>トラック一覧</span>
+          <span id="trackCountLabel">0 トラック</span>
         </div>
-        <div class="rounded-xl bg-surface/80 p-3.5 border border-line space-y-1.5">
-          <div class="font-semibold text-emerald-300">2. GitHub Pages で公開する方法</div>
-          <p>この単一HTMLファイルを <code class="px-1.5 py-0.5 rounded bg-canvas text-sky-300 font-mono">index.html</code> という名前でGitHubリポジトリのルートに保存します。</p>
-          <p>リポジトリの <strong>Settings &gt; Pages</strong> で <em>Deploy from a branch</em>（<code>main</code> / <code>/ (root)</code>）を選択すると、サーバー不要でそのまま公開できます。</p>
+        <div class="timeline-scroll-area" id="rulerScroll">
+          <canvas id="rulerCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="tracks-container" id="tracksContainer">
+        <div class="empty-state" id="emptyState">
+          まだ音声が読み込まれていません。上のエリアに音声ファイルをドロップするか「＋ 音声を追加」を押してください。
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- メインワークスペース -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
-
-    <!-- トランスポート＆マスターコントロールバー -->
-    <section class="rounded-2xl bg-panel border border-line p-3.5 sm:p-5 shadow-lg">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-
-        <!-- 再生・停止・先頭へ・ループ・現在時刻表示 -->
-        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-          <button id="btnPlayPause" type="button" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-semibold text-sm flex items-center gap-2 shadow-md shadow-sky-500/20 transition disabled:opacity-40 disabled:pointer-events-none" disabled>
-            <svg id="iconPlay" class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-              <polygon points="6 4 20 12 6 20 6 4"></polygon>
-            </svg>
-            <svg id="iconPause" class="w-4 h-4 fill-current hidden" viewBox="0 0 24 24">
-              <rect x="6" y="4" width="4" height="16"></rect>
-              <rect x="14" y="4" width="4" height="16"></rect>
-            </svg>
-            <span id="labelPlayPause">再生</span>
-          </button>
-
-          <button id="btnStop" type="button" class="p-2.5 rounded-xl bg-surface hover:bg-slate-700 text-slate-200 border border-line transition disabled:opacity-40 disabled:pointer-events-none" title="停止して先頭へ戻す" disabled>
-            <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-              <rect x="6" y="6" width="12" height="12" rx="1.5"></rect>
-            </svg>
-          </button>
-
-          <button id="btnMasterLoop" type="button" class="px-3 py-2.5 rounded-xl bg-surface hover:bg-slate-700 text-slate-300 border border-line text-xs font-medium flex items-center gap-1.5 transition" title="全体尺到達時に先頭へループ">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="17 1 21 5 17 9"></polyline>
-              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-              <polyline points="7 23 3 19 7 15"></polyline>
-              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-            </svg>
-            <span>全体ループ</span>
-          </button>
-
-          <!-- デジタルタイムカウンター -->
-          <div class="px-3.5 py-2 rounded-xl bg-canvas border border-line font-mono text-xs sm:text-sm flex items-center gap-2">
-            <span id="timeCurrent" class="text-sky-400 font-semibold">00:00.0</span>
-            <span class="text-slate-600">/</span>
-            <span id="timeTotal" class="text-slate-400">00:00.0</span>
-          </div>
-        </div>
-
-        <!-- マスターボリューム ＆ WAV書き出しボタン -->
-        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-4 pt-3 lg:pt-0 border-t lg:border-t-0 border-line/70">
-          <div class="flex items-center gap-2.5 min-w-[165px]">
-            <span class="text-xs font-medium text-slate-400 whitespace-nowrap">マスター音量</span>
-            <input id="masterVolume" type="range" min="0" max="1.5" step="0.01" value="1" class="mixer-slider w-28 sm:w-32" />
-            <span id="masterVolumeLabel" class="font-mono text-xs text-slate-200 w-11 text-right">100%</span>
-          </div>
-
-          <button id="btnExportWav" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-md shadow-emerald-500/20 transition disabled:opacity-40 disabled:pointer-events-none" disabled>
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span id="labelExportWav">WAVで書き出し</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 全体スクラブシークバー＆マスター波形プレビュー -->
-      <div class="mt-4 pt-3.5 border-t border-line/70">
-        <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-          <span>タイムラインシーク（クリックまたはドラッグで再生位置を変更）</span>
-          <span id="trackCountBadge" class="font-mono text-slate-300">0 トラック</span>
-        </div>
-        <div id="masterScrubTrack" class="relative h-8 rounded-xl bg-canvas border border-line overflow-hidden cursor-pointer select-none group">
-          <canvas id="masterWaveformCanvas" class="w-full h-full block"></canvas>
-          <div id="masterPlayhead" class="absolute top-0 bottom-0 w-0.5 bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)] pointer-events-none" style="left: 0%;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 音声追加＆マイク録音ドロップゾーン -->
-    <section id="dropZone" class="rounded-2xl bg-panel/75 border-2 border-dashed border-line hover:border-sky-500/50 transition p-4 sm:p-6">
-      <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" multiple class="hidden" />
-
-      <div class="flex flex-col md:flex-row items-center justify-between gap-4">
-        <div class="flex items-start sm:items-center gap-3.5 text-left">
-          <div class="w-12 h-12 rounded-2xl bg-surface border border-line flex items-center justify-center text-sky-400 shrink-0">
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 18V5l12-2v13"></path>
-              <circle cx="6" cy="18" r="3"></circle>
-              <circle cx="18" cy="16" r="3"></circle>
-            </svg>
-          </div>
-          <div>
-            <h2 class="text-sm sm:text-base font-semibold text-white">音声ファイルをドロップ、または選択してレイヤー追加</h2>
-            <p class="text-xs text-slate-400 mt-0.5">MP3, WAV, OGG, M4A, AAC, FLAC などに対応。複数ファイルの一括追加や、マイクからの直接録音も可能です。</p>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
-          <button id="btnAddFiles" type="button" class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-surface hover:bg-slate-700 text-white font-medium text-xs sm:text-sm border border-line flex items-center justify-center gap-2 transition">
-            <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            <span>音声ファイルを追加</span>
-          </button>
-
-          <button id="btnRecordMic" type="button" class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition">
-            <span id="micDot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-            <span id="labelRecordMic">マイク録音</span>
-          </button>
-
-          <button id="btnClearAll" type="button" class="px-3 py-2.5 rounded-xl bg-surface/70 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-line text-xs font-medium transition disabled:opacity-40 disabled:pointer-events-none" disabled>
-            全削除
-          </button>
-        </div>
-      </div>
-
-      <!-- マイク録音中のリアルタイムインジケーター -->
-      <div id="recordingBar" class="hidden mt-4 pt-3.5 border-t border-rose-500/30 flex items-center justify-between gap-3 text-xs">
-        <div class="flex items-center gap-2.5 text-rose-300 font-medium">
-          <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
-          <span>マイク録音中... 完了したら「録音停止」を押してトラックに追加してください</span>
-        </div>
-        <span id="recordingElapsed" class="font-mono text-rose-200 bg-rose-950/60 px-2.5 py-1 rounded-lg border border-rose-500/30">00:00.0</span>
-      </div>
-    </section>
-
-    <!-- トラック一覧エリア -->
-    <section id="tracksContainer" class="space-y-3.5">
-      <!-- 空状態のプレースホルダー -->
-      <div id="emptyState" class="rounded-2xl bg-panel/50 border border-line/80 p-10 text-center space-y-2">
-        <p class="text-sm font-medium text-slate-300">まだ音声トラックがありません</p>
-        <p class="text-xs text-slate-500">上の「音声ファイルを追加」または「マイク録音」から音声を追加すると、ここにタイムライン＆ミキサーカードが表示されます。</p>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- フッター -->
-  <footer class="border-t border-line/70 bg-panel/50 py-4 px-4 text-center text-xs text-slate-500">
-    ブラウザ内ローカル処理（Web Audio API / OfflineAudioContext）— 音声データは外部サーバーへ送信されません。
-  </footer>
-
-  <!-- トラックカードテンプレート -->
-  <template id="trackCardTemplate">
-    <article class="track-card rounded-2xl bg-panel border border-line p-4 sm:p-5 shadow-md transition hover:border-slate-600/80" data-track-id="">
-      <!-- 上部：トラック名・長さ・M/S/削除ボタン -->
-      <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-line/70">
-        <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <span class="track-color-dot w-3 h-3 rounded-full shrink-0"></span>
-          <input type="text" class="track-name-input bg-transparent hover:bg-surface/70 focus:bg-canvas text-white font-semibold text-sm px-2 py-1 rounded-lg border border-transparent focus:border-sky-500/60 focus:outline-none min-w-0 flex-1 max-w-md transition" aria-label="トラック名" />
-          <span class="track-duration-badge font-mono text-[11px] px-2 py-0.5 rounded-md bg-surface text-slate-300 border border-line shrink-0">0.0s</span>
-        </div>
-
-        <div class="flex items-center gap-1.5 sm:gap-2">
-          <button type="button" class="btn-mute px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-surface hover:bg-slate-700 text-slate-300 border border-line transition" title="ミュート (このトラックを消音)">M</button>
-          <button type="button" class="btn-solo px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-surface hover:bg-slate-700 text-slate-300 border border-line transition" title="ソロ (このトラックまたは他のソロトラックのみ再生)">S</button>
-          <button type="button" class="btn-loop px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface hover:bg-slate-700 text-slate-300 border border-line transition flex items-center gap-1" title="個別ループ">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="17 1 21 5 17 9"></polyline>
-              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-              <polyline points="7 23 3 19 7 15"></polyline>
-              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-            </svg>
-            <span class="hidden sm:inline">ループ</span>
-          </button>
-          <button type="button" class="btn-delete p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-950/50 border border-transparent hover:border-rose-500/30 transition" title="トラックを削除">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-              <path d="M10 11v6"></path>
-              <path d="M14 11v6"></path>
-              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- 中部：ミキサーパラメーター（音量 / パン / 開始オフセット） -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 py-3.5 border-b border-line/70 text-xs">
-        <!-- 音量 -->
-        <div class="bg-surface/50 rounded-xl p-2.5 border border-line/60 flex items-center gap-2.5">
-          <span class="text-slate-400 whitespace-nowrap w-12">音量</span>
-          <input type="range" min="0" max="1.5" step="0.01" value="1" class="slider-volume mixer-slider flex-1" />
-          <span class="label-volume font-mono text-slate-200 w-11 text-right">100%</span>
-        </div>
-
-        <!-- パン (L/R) -->
-        <div class="bg-surface/50 rounded-xl p-2.5 border border-line/60 flex items-center gap-2.5">
-          <span class="text-slate-400 whitespace-nowrap w-12">パン</span>
-          <input type="range" min="-1" max="1" step="0.01" value="0" class="slider-pan mixer-slider flex-1" />
-          <span class="label-pan font-mono text-slate-200 w-12 text-right">中央</span>
-        </div>
-
-        <!-- 開始オフセット (秒) -->
-        <div class="bg-surface/50 rounded-xl p-2.5 border border-line/60 flex items-center gap-2">
-          <span class="text-slate-400 whitespace-nowrap">開始位置</span>
-          <input type="range" min="0" max="30" step="0.1" value="0" class="slider-offset mixer-slider flex-1 min-w-[70px]" />
-          <div class="flex items-center gap-1 shrink-0">
-            <input type="number" min="0" max="600" step="0.1" value="0.0" class="input-offset w-16 font-mono text-right bg-canvas text-sky-300 px-1.5 py-1 rounded-lg border border-line focus:border-sky-500 focus:outline-none" />
-            <span class="text-slate-500 font-mono">s</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 下部：タイムライン＆波形ビュー -->
-      <div class="pt-3">
-        <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-          <span class="track-timeline-hint">オフセット: 0.0s から再生開始</span>
-          <span class="font-mono text-slate-500">波形プレビュー</span>
-        </div>
-        <div class="track-timeline relative h-16 rounded-xl bg-canvas border border-line overflow-hidden select-none">
-          <!-- オフセット余白表示 -->
-          <div class="track-offset-spacer h-full float-left bg-slate-900/60 border-r border-dashed border-slate-700/80 transition-[width] duration-75" style="width: 0%;"></div>
-          <!-- クリップ領域 -->
-          <div class="track-clip relative h-full overflow-hidden" style="width: 100%;">
-            <canvas class="track-waveform-canvas w-full h-full block"></canvas>
-          </div>
-          <!-- 再生ヘッド -->
-          <div class="track-playhead absolute top-0 bottom-0 w-0.5 bg-sky-400/90 pointer-events-none" style="left: 0%;"></div>
-        </div>
-      </div>
-    </article>
-  </template>
+  <div class="status-toast" id="statusToast"></div>
 
   <script>
-    /**
-     * LayerMix Studio — Web Audio API マルチトラック音声ミキサー＆WAVエクスポーター
-     * すべての処理をクライアントサイド（ブラウザ内）で完結させ、GitHub Pages等の静的ホスティングで動作します。
-     */
-    (function () {
-      'use strict';
-
-      // トラック識別用のアクセントカラーパレット
+    (() => {
+      // カラーパレット
       const TRACK_COLORS = [
-        { hex: '#38bdf8', rgba: 'rgba(56, 189, 248, 0.75)', fill: 'rgba(56, 189, 248, 0.16)' },
-        { hex: '#a78bfa', rgba: 'rgba(167, 139, 250, 0.75)', fill: 'rgba(167, 139, 250, 0.16)' },
-        { hex: '#34d399', rgba: 'rgba(52, 211, 153, 0.75)', fill: 'rgba(52, 211, 153, 0.16)' },
-        { hex: '#fbbf24', rgba: 'rgba(251, 191, 36, 0.75)', fill: 'rgba(251, 191, 36, 0.16)' },
-        { hex: '#f472b6', rgba: 'rgba(244, 114, 182, 0.75)', fill: 'rgba(244, 114, 182, 0.16)' },
-        { hex: '#fb7185', rgba: 'rgba(251, 113, 133, 0.75)', fill: 'rgba(251, 113, 133, 0.16)' }
+        "#6366f1", "#ec4899", "#10b981", "#f59e0b",
+        "#06b6d4", "#8b5cf6", "#f97316", "#14b8a6"
       ];
 
-      // アプリケーション状態
-      const state = {
-        audioCtx: null,
-        masterGain: null,
-        tracks: [], // { id, name, buffer, duration, color, volume, pan, offset, loop, muted, solo, peaks, el, refs }
-        isPlaying: false,
-        masterLoop: false,
-        masterVolume: 1.0,
-        playStartTimeCtx: 0, // AudioContext.currentTime 基準の再生開始時刻
-        playStartOffsetSec: 0, // 再生開始時のタイムライン位置（秒）
-        currentPositionSec: 0, // 現在のタイムライン位置（秒）
-        rafId: null,
-        // マイク録音状態
-        isRecording: false,
-        mediaRecorder: null,
-        recordedChunks: [],
-        recordStartPerfMs: 0,
-        recordTimerId: null,
-        isExporting: false,
-        nextTrackSeq: 1
-      };
+      // 状態管理
+      let audioCtx = null;
+      let masterGainNode = null;
+      let tracks = [];
+      let nextTrackId = 1;
 
-      // DOM要素参照
-      const dom = {
-        btnToggleGuide: document.getElementById('btnToggleGuide'),
-        btnCloseGuide: document.getElementById('btnCloseGuide'),
-        guidePanel: document.getElementById('guidePanel'),
-        toastContainer: document.getElementById('toastContainer'),
-        btnPlayPause: document.getElementById('btnPlayPause'),
-        iconPlay: document.getElementById('iconPlay'),
-        iconPause: document.getElementById('iconPause'),
-        labelPlayPause: document.getElementById('labelPlayPause'),
-        btnStop: document.getElementById('btnStop'),
-        btnMasterLoop: document.getElementById('btnMasterLoop'),
-        timeCurrent: document.getElementById('timeCurrent'),
-        timeTotal: document.getElementById('timeTotal'),
-        masterVolume: document.getElementById('masterVolume'),
-        masterVolumeLabel: document.getElementById('masterVolumeLabel'),
-        btnExportWav: document.getElementById('btnExportWav'),
-        labelExportWav: document.getElementById('labelExportWav'),
-        trackCountBadge: document.getElementById('trackCountBadge'),
-        masterScrubTrack: document.getElementById('masterScrubTrack'),
-        masterWaveformCanvas: document.getElementById('masterWaveformCanvas'),
-        masterPlayhead: document.getElementById('masterPlayhead'),
-        dropZone: document.getElementById('dropZone'),
-        fileInput: document.getElementById('fileInput'),
-        btnAddFiles: document.getElementById('btnAddFiles'),
-        btnRecordMic: document.getElementById('btnRecordMic'),
-        micDot: document.getElementById('micDot'),
-        labelRecordMic: document.getElementById('labelRecordMic'),
-        btnClearAll: document.getElementById('btnClearAll'),
-        recordingBar: document.getElementById('recordingBar'),
-        recordingElapsed: document.getElementById('recordingElapsed'),
-        tracksContainer: document.getElementById('tracksContainer'),
-        emptyState: document.getElementById('emptyState'),
-        trackCardTemplate: document.getElementById('trackCardTemplate')
-      };
+      let pixelsPerSecond = 60;
+      let isPlaying = false;
+      let playStartContextTime = 0;
+      let pauseOffset = 0;
+      let activeSources = [];
+      let rafId = null;
 
-      /**
-       * 非ブロッキング通知バナーを表示（alert()の代替）
-       */
-      function showToast(message, type = 'info', durationMs = 4200) {
-        const styleMap = {
-          info: 'bg-sky-950/90 border-sky-500/40 text-sky-200',
-          success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
-          warn: 'bg-amber-950/90 border-amber-500/40 text-amber-200',
-          error: 'bg-rose-950/90 border-rose-500/40 text-rose-200'
-        };
-        const box = document.createElement('div');
-        box.className = `rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-medium shadow-lg flex items-center justify-between gap-3 transition-opacity duration-300 ${styleMap[type] || styleMap.info}`;
-        box.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" class="text-current/70 hover:text-current font-mono text-xs px-1.5">✕</button>`;
-        const closeBtn = box.querySelector('button');
-        const removeToast = () => {
-          box.classList.add('opacity-0');
-          setTimeout(() => box.remove(), 300);
-        };
-        closeBtn.addEventListener('click', removeToast);
-        dom.toastContainer.appendChild(box);
-        if (durationMs > 0) {
-          setTimeout(removeToast, durationMs);
-        }
+      // 録音用
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+
+      // DOM要素
+      const fileInput = document.getElementById("fileInput");
+      const btnAddFiles = document.getElementById("btnAddFiles");
+      const dropZone = document.getElementById("dropZone");
+      const tracksContainer = document.getElementById("tracksContainer");
+      const emptyState = document.getElementById("emptyState");
+      const trackCountLabel = document.getElementById("trackCountLabel");
+
+      const btnPlayPause = document.getElementById("btnPlayPause");
+      const btnStop = document.getElementById("btnStop");
+      const btnRecord = document.getElementById("btnRecord");
+      const btnExportWav = document.getElementById("btnExportWav");
+      const btnClearAll = document.getElementById("btnClearAll");
+
+      const masterVolumeSlider = document.getElementById("masterVolume");
+      const masterVolumeVal = document.getElementById("masterVolumeVal");
+      const zoomSlider = document.getElementById("zoomSlider");
+      const zoomVal = document.getElementById("zoomVal");
+      const loopCheckbox = document.getElementById("loopCheckbox");
+
+      const timeDisplay = document.getElementById("timeDisplay");
+      const rulerScroll = document.getElementById("rulerScroll");
+      const rulerCanvas = document.getElementById("rulerCanvas");
+      const statusToast = document.getElementById("statusToast");
+
+      function showToast(msg) {
+        statusToast.textContent = msg;
+        statusToast.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          statusToast.classList.remove("show");
+        }, 3000);
       }
 
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
-      }
-
-      /**
-       * AudioContextの遅延初期化・再開
-       */
+      // AudioContext 初期化（自動再生ポリシーでブロックされないよう安全に生成）
       function ensureAudioContext() {
-        if (!state.audioCtx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) {
-            throw new Error('お使いのブラウザは Web Audio API に対応していません。');
-          }
-          state.audioCtx = new AudioCtx();
-          state.masterGain = state.audioCtx.createGain();
-          state.masterGain.gain.value = state.masterVolume;
-          state.masterGain.connect(state.audioCtx.destination);
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+          masterGainNode = audioCtx.createGain();
+          masterGainNode.gain.value = parseFloat(masterVolumeSlider.value);
+          masterGainNode.connect(audioCtx.destination);
         }
-        if (state.audioCtx.state === 'suspended') {
-          return state.audioCtx.resume();
-        }
-        return Promise.resolve();
+        return audioCtx;
       }
 
-      /**
-       * 秒数を MM:SS.d 形式にフォーマット
-       */
+      // 秒数を mm:ss.d 形式にフォーマット
       function formatTime(sec) {
         if (!isFinite(sec) || sec < 0) sec = 0;
         const mins = Math.floor(sec / 60);
-        const rem = sec - mins * 60;
-        const wholeSec = Math.floor(rem);
-        const tenths = Math.floor((rem - wholeSec) * 10);
-        return `${String(mins).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${tenths}`;
+        const secs = Math.floor(sec % 60);
+        const tenths = Math.floor((sec % 1) * 10);
+        return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
       }
 
-      /**
-       * 全トラック（オフセット＋尺）からプロジェクト全体の総尺を計算
-       * 個別ループが有効な場合はオフセット＋尺（最低でも30秒または最大尺）を考慮
-       */
+      // 全体の最大再生時間を取得
       function getTotalDuration() {
-        if (state.tracks.length === 0) return 0;
-        let maxEnd = 0;
-        for (const t of state.tracks) {
-          const end = t.loop
-            ? Math.max(t.offset + t.duration * 2, t.offset + t.duration)
-            : t.offset + t.duration;
-          if (end > maxEnd) maxEnd = end;
-        }
-        return Math.max(maxEnd, 0.1);
+        if (tracks.length === 0) return 0;
+        return tracks.reduce((max, t) => {
+          const effectiveDur = t.buffer.duration / t.playbackRate;
+          return Math.max(max, t.offset + effectiveDur);
+        }, 0);
       }
 
-      /**
-       * ソロ状態を考慮し、各トラックが実際に音を出すべきか判定
-       */
-      function isTrackAudible(track) {
-        if (track.muted) return false;
-        const anySolo = state.tracks.some((t) => t.solo);
-        if (anySolo) return track.solo;
-        return true;
+      // タイムライン幅（px）を計算
+      function getTimelineWidth() {
+        const minDuration = Math.max(30, getTotalDuration() + 10);
+        return Math.ceil(minDuration * pixelsPerSecond);
       }
 
-      /**
-       * AudioBufferから簡易ピーク配列（min/maxペア）を事前抽出
-       */
-      function extractPeaks(audioBuffer, numBuckets = 480) {
-        const numChannels = audioBuffer.numberOfChannels;
-        const length = audioBuffer.length;
-        const buckets = Math.min(numBuckets, Math.max(64, length));
-        const bucketSize = Math.max(1, Math.floor(length / buckets));
-        const peaks = new Float32Array(buckets * 2);
-
-        // 複数チャンネルの最大振幅を統合取得
-        const channelDataList = [];
-        for (let c = 0; c < numChannels; c++) {
-          channelDataList.push(audioBuffer.getChannelData(c));
-        }
-
-        for (let i = 0; i < buckets; i++) {
-          const start = i * bucketSize;
-          const end = Math.min(length, start + bucketSize);
-          let minVal = 1.0;
-          let maxVal = -1.0;
-
-          // 負荷を抑えつつサンプリング
-          const step = Math.max(1, Math.floor((end - start) / 32));
-          for (let j = start; j < end; j += step) {
-            for (let c = 0; c < numChannels; c++) {
-              const s = channelDataList[c][j];
-              if (s < minVal) minVal = s;
-              if (s > maxVal) maxVal = s;
-            }
-          }
-          if (minVal > maxVal) {
-            minVal = 0;
-            maxVal = 0;
-          }
-          peaks[i * 2] = minVal;
-          peaks[i * 2 + 1] = maxVal;
-        }
-        return peaks;
-      }
-
-      /**
-       * キャンバスへ波形を描画
-       */
-      function drawWaveform(canvas, peaks, strokeColor, fillColor) {
-        if (!canvas) return;
+      // ルーラー描画
+      function renderRuler() {
+        const width = getTimelineWidth();
+        const height = 30;
         const dpr = window.devicePixelRatio || 1;
-        const rect = canvas.getBoundingClientRect();
-        const width = Math.max(10, Math.floor(rect.width));
-        const height = Math.max(10, Math.floor(rect.height));
+        rulerCanvas.style.width = width + "px";
+        rulerCanvas.style.height = height + "px";
+        rulerCanvas.width = width * dpr;
+        rulerCanvas.height = height * dpr;
 
-        if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-          canvas.width = width * dpr;
-          canvas.height = height * dpr;
-        }
-
-        const ctx = canvas.getContext('2d');
-        ctx.save();
+        const ctx = rulerCanvas.getContext("2d");
         ctx.scale(dpr, dpr);
         ctx.clearRect(0, 0, width, height);
 
-        const midY = height / 2;
+        ctx.fillStyle = "#12151e";
+        ctx.fillRect(0, 0, width, height);
 
-        // センターライン
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, midY);
-        ctx.lineTo(width, midY);
-        ctx.stroke();
+        ctx.strokeStyle = "#334155";
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px monospace";
 
-        if (!peaks || peaks.length < 2) {
-          ctx.restore();
-          return;
+        const totalSec = Math.ceil(width / pixelsPerSecond);
+        const step = pixelsPerSecond >= 80 ? 1 : pixelsPerSecond >= 40 ? 2 : 5;
+
+        for (let s = 0; s <= totalSec; s++) {
+          const x = s * pixelsPerSecond;
+          const isMajor = s % step === 0;
+          ctx.beginPath();
+          ctx.moveTo(x, isMajor ? 10 : 20);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+
+          if (isMajor) {
+            ctx.fillText(`${s}s`, x + 4, 14);
+          }
         }
-
-        const bucketCount = peaks.length / 2;
-        const stepX = width / bucketCount;
-
-        // 塗りつぶしエリア
-        ctx.fillStyle = fillColor;
-        ctx.beginPath();
-        ctx.moveTo(0, midY);
-        for (let i = 0; i < bucketCount; i++) {
-          const x = i * stepX;
-          const maxPeak = peaks[i * 2 + 1];
-          const yTop = midY - maxPeak * (midY * 0.88);
-          ctx.lineTo(x, yTop);
-        }
-        for (let i = bucketCount - 1; i >= 0; i--) {
-          const x = i * stepX;
-          const minPeak = peaks[i * 2];
-          const yBot = midY - minPeak * (midY * 0.88);
-          ctx.lineTo(x, yBot);
-        }
-        ctx.closePath();
-        ctx.fill();
-
-        // 輪郭線
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        for (let i = 0; i < bucketCount; i++) {
-          const x = i * stepX;
-          const maxPeak = peaks[i * 2 + 1];
-          const minPeak = peaks[i * 2];
-          const y1 = midY - maxPeak * (midY * 0.88);
-          const y2 = midY - minPeak * (midY * 0.88);
-          ctx.moveTo(x, y1);
-          ctx.lineTo(x, y2);
-        }
-        ctx.stroke();
-
-        ctx.restore();
       }
 
-      /**
-       * マスタータイムライン全体の合成波形プレビューを描画
-       */
-      function renderMasterWaveform() {
-        const totalDur = getTotalDuration();
-        const canvas = dom.masterWaveformCanvas;
+      // 波形描画
+      function drawWaveform(canvas, audioBuffer, color, widthPx) {
+        const heightPx = 74;
         const dpr = window.devicePixelRatio || 1;
-        const rect = canvas.getBoundingClientRect();
-        const width = Math.max(10, Math.floor(rect.width));
-        const height = Math.max(10, Math.floor(rect.height));
+        const safeWidth = Math.max(10, Math.floor(widthPx));
 
-        if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-          canvas.width = width * dpr;
-          canvas.height = height * dpr;
-        }
+        canvas.style.width = safeWidth + "px";
+        canvas.style.height = heightPx + "px";
+        canvas.width = safeWidth * dpr;
+        canvas.height = heightPx * dpr;
 
-        const ctx = canvas.getContext('2d');
-        ctx.save();
+        const ctx = canvas.getContext("2d");
         ctx.scale(dpr, dpr);
-        ctx.clearRect(0, 0, width, height);
+        ctx.clearRect(0, 0, safeWidth, heightPx);
 
-        const midY = height / 2;
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, midY);
-        ctx.lineTo(width, midY);
-        ctx.stroke();
+        const channelData = audioBuffer.getChannelData(0);
+        const step = Math.max(1, Math.floor(channelData.length / safeWidth));
+        const amp = heightPx / 2;
 
-        if (state.tracks.length === 0 || totalDur <= 0) {
-          ctx.restore();
-          return;
-        }
-
-        // 各トラックの波形をオフセット位置に応じてマスターキャンバス上に重ね描き
-        for (const track of state.tracks) {
-          if (!isTrackAudible(track) || !track.peaks) continue;
-          const startX = (track.offset / totalDur) * width;
-          const clipWidth = Math.max(2, (track.duration / totalDur) * width);
-          const buckets = track.peaks.length / 2;
-          const stepX = clipWidth / buckets;
-          const ampScale = Math.min(1.5, track.volume) * (midY * 0.82);
-
-          ctx.fillStyle = track.color.fill;
-          ctx.strokeStyle = track.color.rgba;
-          ctx.lineWidth = 1;
-
-          const repeatCount = track.loop ? Math.max(1, Math.floor((totalDur - track.offset) / Math.max(0.05, track.duration))) : 1;
-
-          for (let r = 0; r < repeatCount; r++) {
-            const repStartX = startX + r * clipWidth;
-            if (repStartX > width) break;
-            ctx.beginPath();
-            for (let i = 0; i < buckets; i++) {
-              const x = repStartX + i * stepX;
-              if (x < 0 || x > width) continue;
-              const maxP = track.peaks[i * 2 + 1] * ampScale;
-              const minP = track.peaks[i * 2] * ampScale;
-              ctx.moveTo(x, midY - maxP);
-              ctx.lineTo(x, midY - minP);
-            }
-            ctx.stroke();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        for (let i = 0; i < safeWidth; i++) {
+          let min = 1.0;
+          let max = -1.0;
+          const startIdx = i * step;
+          for (let j = 0; j < step && startIdx + j < channelData.length; j++) {
+            const datum = channelData[startIdx + j];
+            if (datum < min) min = datum;
+            if (datum > max) max = datum;
           }
-        }
-
-        ctx.restore();
-      }
-
-      /**
-       * 全トラックのタイムライン配置（オフセット余白・クリップ幅・再生ヘッド）を更新
-       */
-      function layoutAllTimelines() {
-        const totalDur = getTotalDuration();
-        dom.timeTotal.textContent = formatTime(totalDur);
-        dom.trackCountBadge.textContent = `${state.tracks.length} トラック`;
-
-        const hasTracks = state.tracks.length > 0;
-        dom.btnPlayPause.disabled = !hasTracks || state.isExporting;
-        dom.btnStop.disabled = !hasTracks || state.isExporting;
-        dom.btnExportWav.disabled = !hasTracks || state.isExporting || state.isRecording;
-        dom.btnClearAll.disabled = !hasTracks || state.isExporting || state.isRecording;
-        dom.emptyState.classList.toggle('hidden', hasTracks);
-
-        if (state.currentPositionSec > totalDur) {
-          state.currentPositionSec = 0;
-        }
-
-        for (const track of state.tracks) {
-          const safeTotal = Math.max(totalDur, track.offset + track.duration, 0.1);
-          const offsetPct = Math.min(92, Math.max(0, (track.offset / safeTotal) * 100));
-          const clipPct = Math.min(100 - offsetPct, Math.max(2, (track.duration / safeTotal) * 100));
-
-          track.refs.offsetSpacer.style.width = `${offsetPct}%`;
-          track.refs.clip.style.width = `${clipPct}%`;
-          track.refs.timelineHint.textContent =
-            `開始: ${track.offset.toFixed(1)}s  〜  終了: ${(track.offset + track.duration).toFixed(1)}s` +
-            (track.loop ? '（ループ有効）' : '');
-
-          drawWaveform(
-            track.refs.waveformCanvas,
-            track.peaks,
-            track.color.rgba,
-            track.color.fill
-          );
-        }
-
-        renderMasterWaveform();
-        updatePlayheadUI();
-      }
-
-      /**
-       * 再生ヘッド位置とタイムカウンターをUIへ反映
-       */
-      function updatePlayheadUI() {
-        const totalDur = getTotalDuration();
-        const pos = Math.min(state.currentPositionSec, totalDur);
-        const pct = totalDur > 0 ? Math.min(100, Math.max(0, (pos / totalDur) * 100)) : 0;
-
-        dom.timeCurrent.textContent = formatTime(pos);
-        dom.masterPlayhead.style.left = `${pct}%`;
-
-        for (const track of state.tracks) {
-          if (track.refs.playhead) {
-            track.refs.playhead.style.left = `${pct}%`;
-          }
+          const y = (1 + min) * amp;
+          const h = Math.max(1, (max - min) * amp);
+          ctx.fillRect(i, y, 1, h);
         }
       }
 
-      /**
-       * 新しいトラックオブジェクトを生成してリスト・DOMへ追加
-       */
-      function addAudioTrack(audioBuffer, name) {
-        const id = `trk_${state.nextTrackSeq++}_${Date.now().toString(36)}`;
-        const color = TRACK_COLORS[(state.nextTrackSeq - 2) % TRACK_COLORS.length];
-        const duration = audioBuffer.duration;
-        const peaks = extractPeaks(audioBuffer, 420);
-
-        const track = {
-          id,
-          name: name || `トラック ${state.nextTrackSeq - 1}`,
-          buffer: audioBuffer,
-          duration,
-          color,
-          volume: 1.0,
-          pan: 0.0,
-          offset: 0.0,
-          loop: false,
-          muted: false,
-          solo: false,
-          peaks,
-          el: null,
-          refs: {},
-          activeNodes: [] // 再生中の { source, gain, panner } を保持
-        };
-
-        const cardFragment = dom.trackCardTemplate.content.cloneNode(true);
-        const cardEl = cardFragment.querySelector('.track-card');
-        cardEl.dataset.trackId = id;
-
-        const refs = {
-          colorDot: cardEl.querySelector('.track-color-dot'),
-          nameInput: cardEl.querySelector('.track-name-input'),
-          durationBadge: cardEl.querySelector('.track-duration-badge'),
-          btnMute: cardEl.querySelector('.btn-mute'),
-          btnSolo: cardEl.querySelector('.btn-solo'),
-          btnLoop: cardEl.querySelector('.btn-loop'),
-          btnDelete: cardEl.querySelector('.btn-delete'),
-          sliderVolume: cardEl.querySelector('.slider-volume'),
-          labelVolume: cardEl.querySelector('.label-volume'),
-          sliderPan: cardEl.querySelector('.slider-pan'),
-          labelPan: cardEl.querySelector('.label-pan'),
-          sliderOffset: cardEl.querySelector('.slider-offset'),
-          inputOffset: cardEl.querySelector('.input-offset'),
-          timelineHint: cardEl.querySelector('.track-timeline-hint'),
-          timeline: cardEl.querySelector('.track-timeline'),
-          offsetSpacer: cardEl.querySelector('.track-offset-spacer'),
-          clip: cardEl.querySelector('.track-clip'),
-          waveformCanvas: cardEl.querySelector('.track-waveform-canvas'),
-          playhead: cardEl.querySelector('.track-playhead')
-        };
-
-        track.el = cardEl;
-        track.refs = refs;
-
-        // 初期表示セットアップ
-        refs.colorDot.style.backgroundColor = color.hex;
-        refs.nameInput.value = track.name;
-        refs.durationBadge.textContent = `${duration.toFixed(1)}s`;
-
-        // オフセットスライダーの上限をトラック長＋15秒程度に動的設定
-        const maxSliderOffset = Math.max(20, Math.ceil(duration + 15));
-        refs.sliderOffset.max = String(maxSliderOffset);
-
-        // イベントリスナー登録
-        refs.nameInput.addEventListener('input', () => {
-          track.name = refs.nameInput.value.trim() || '無題トラック';
-        });
-
-        refs.sliderVolume.addEventListener('input', () => {
-          const val = parseFloat(refs.sliderVolume.value);
-          track.volume = val;
-          refs.labelVolume.textContent = `${Math.round(val * 100)}%`;
-          syncLiveTrackParams(track);
-          renderMasterWaveform();
-        });
-
-        refs.sliderPan.addEventListener('input', () => {
-          const val = parseFloat(refs.sliderPan.value);
-          track.pan = val;
-          refs.labelPan.textContent = formatPanLabel(val);
-          syncLiveTrackParams(track);
-        });
-
-        // パンダブルクリックで中央リセット
-        refs.sliderPan.addEventListener('dblclick', () => {
-          track.pan = 0;
-          refs.sliderPan.value = '0';
-          refs.labelPan.textContent = '中央';
-          syncLiveTrackParams(track);
-        });
-
-        const applyOffsetChange = (rawSec) => {
-          const clamped = Math.max(0, Math.min(600, isNaN(rawSec) ? 0 : rawSec));
-          const rounded = Math.round(clamped * 10) / 10;
-          track.offset = rounded;
-          refs.inputOffset.value = rounded.toFixed(1);
-          if (rounded > parseFloat(refs.sliderOffset.max)) {
-            refs.sliderOffset.max = String(Math.ceil(rounded + 10));
-          }
-          refs.sliderOffset.value = String(rounded);
-          restartPlaybackIfPlaying();
-          layoutAllTimelines();
-        };
-
-        refs.sliderOffset.addEventListener('input', () => {
-          applyOffsetChange(parseFloat(refs.sliderOffset.value));
-        });
-
-        refs.inputOffset.addEventListener('change', () => {
-          applyOffsetChange(parseFloat(refs.inputOffset.value));
-        });
-
-        refs.btnMute.addEventListener('click', () => {
-          track.muted = !track.muted;
-          updateTrackToggleStyles(track);
-          syncLiveTrackParams(track);
-          renderMasterWaveform();
-        });
-
-        refs.btnSolo.addEventListener('click', () => {
-          track.solo = !track.solo;
-          for (const t of state.tracks) {
-            updateTrackToggleStyles(t);
-            syncLiveTrackParams(t);
-          }
-          renderMasterWaveform();
-        });
-
-        refs.btnLoop.addEventListener('click', () => {
-          track.loop = !track.loop;
-          updateTrackToggleStyles(track);
-          restartPlaybackIfPlaying();
-          layoutAllTimelines();
-        });
-
-        refs.btnDelete.addEventListener('click', () => {
-          removeTrack(track.id);
-        });
-
-        // トラックタイムラインクリックでシーク
-        refs.timeline.addEventListener('click', (e) => {
-          if (e.target === refs.offsetSpacer) return;
-          const rect = refs.timeline.getBoundingClientRect();
-          const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-          const totalDur = getTotalDuration();
-          seekTo(ratio * totalDur);
-        });
-
-        state.tracks.push(track);
-        dom.tracksContainer.appendChild(cardEl);
-        layoutAllTimelines();
-      }
-
-      function formatPanLabel(pan) {
-        if (Math.abs(pan) < 0.03) return '中央';
-        const pct = Math.round(Math.abs(pan) * 100);
-        return pan < 0 ? `L ${pct}%` : `R ${pct}%`;
-      }
-
-      function updateTrackToggleStyles(track) {
-        const { btnMute, btnSolo, btnLoop } = track.refs;
-
-        if (track.muted) {
-          btnMute.className = 'btn-mute px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-amber-500 text-slate-950 border border-amber-400 transition';
-        } else {
-          btnMute.className = 'btn-mute px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-surface hover:bg-slate-700 text-slate-300 border border-line transition';
-        }
-
-        if (track.solo) {
-          btnSolo.className = 'btn-solo px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-sky-400 text-slate-950 border border-sky-300 transition';
-        } else {
-          btnSolo.className = 'btn-solo px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-surface hover:bg-slate-700 text-slate-300 border border-line transition';
-        }
-
-        if (track.loop) {
-          btnLoop.className = 'btn-loop px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-500 text-white border border-indigo-400 transition flex items-center gap-1';
-        } else {
-          btnLoop.className = 'btn-loop px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface hover:bg-slate-700 text-slate-300 border border-line transition flex items-center gap-1';
-        }
-      }
-
-      /**
-       * 再生中のトラックノードへ現在の音量・ミュート/ソロ・パンを即時反映
-       */
-      function syncLiveTrackParams(track) {
-        if (!state.audioCtx || !track.activeNodes) return;
-        const now = state.audioCtx.currentTime;
-        const effectiveGain = isTrackAudible(track) ? track.volume : 0;
-
-        for (const nodeSet of track.activeNodes) {
-          if (nodeSet.gain) {
-            nodeSet.gain.gain.setTargetAtTime(effectiveGain, now, 0.015);
-          }
-          if (nodeSet.panner && typeof nodeSet.panner.pan !== 'undefined') {
-            nodeSet.panner.pan.setTargetAtTime(track.pan, now, 0.015);
-          }
-        }
-      }
-
-      /**
-       * トラックを削除
-       */
-      function removeTrack(trackId) {
-        const idx = state.tracks.findIndex((t) => t.id === trackId);
-        if (idx === -1) return;
-        const track = state.tracks[idx];
-        stopTrackNodes(track);
-        if (track.el && track.el.parentNode) {
-          track.el.parentNode.removeChild(track.el);
-        }
-        state.tracks.splice(idx, 1);
-
-        if (state.tracks.length === 0) {
-          stopPlayback(true);
-        } else {
-          // 残りのトラックのソロ状態を同期
-          for (const t of state.tracks) {
-            updateTrackToggleStyles(t);
-            syncLiveTrackParams(t);
-          }
-          restartPlaybackIfPlaying();
-        }
-        layoutAllTimelines();
-      }
-
-      /**
-       * 全トラックを削除
-       */
-      function clearAllTracks() {
-        stopPlayback(true);
-        for (const track of state.tracks) {
-          if (track.el && track.el.parentNode) {
-            track.el.parentNode.removeChild(track.el);
-          }
-        }
-        state.tracks = [];
-        state.currentPositionSec = 0;
-        layoutAllTimelines();
-        showToast('すべてのトラックを削除しました。', 'info');
-      }
-
-      /**
-       * 特定トラックの再生中AudioNodeを停止・破棄
-       */
-      function stopTrackNodes(track) {
-        if (!track.activeNodes) return;
-        for (const n of track.activeNodes) {
-          try {
-            n.source.onended = null;
-            n.source.stop();
-          } catch (_) {
-            // すでに停止済みの場合は無視
-          }
-          try {
-            n.source.disconnect();
-            n.gain.disconnect();
-            if (n.panner) n.panner.disconnect();
-          } catch (_) {}
-        }
-        track.activeNodes = [];
-      }
-
-      /**
-       * 現在の位置（fromSec）からマルチトラック再生を開始
-       */
-      async function startPlayback(fromSec = state.currentPositionSec) {
-        if (state.tracks.length === 0) return;
-        await ensureAudioContext();
-
-        // 既存ノードをクリア
-        for (const t of state.tracks) {
-          stopTrackNodes(t);
-        }
-
-        const totalDur = getTotalDuration();
-        const safeFrom = fromSec >= totalDur ? 0 : Math.max(0, fromSec);
-        state.currentPositionSec = safeFrom;
-        state.playStartOffsetSec = safeFrom;
-        state.playStartTimeCtx = state.audioCtx.currentTime;
-        state.isPlaying = true;
-
-        const ctxNow = state.audioCtx.currentTime;
-
-        for (const track of state.tracks) {
-          const source = state.audioCtx.createBufferSource();
-          source.buffer = track.buffer;
-          source.loop = Boolean(track.loop);
-
-          const gainNode = state.audioCtx.createGain();
-          gainNode.gain.value = isTrackAudible(track) ? track.volume : 0;
-
-          let pannerNode = null;
-          if (typeof state.audioCtx.createStereoPanner === 'function') {
-            pannerNode = state.audioCtx.createStereoPanner();
-            pannerNode.pan.value = track.pan;
-            source.connect(gainNode);
-            gainNode.connect(pannerNode);
-            pannerNode.connect(state.masterGain);
-          } else {
-            source.connect(gainNode);
-            gainNode.connect(state.masterGain);
-          }
-
-          // オフセットと現在再生位置の関係を計算してスケジューリング
-          if (safeFrom < track.offset) {
-            // トラック開始位置より前から再生開始する場合
-            const delaySec = track.offset - safeFrom;
-            source.start(ctxNow + delaySec, 0);
-          } else {
-            // すでにトラック再生区間に入っている場合
-            const elapsedInTrack = safeFrom - track.offset;
-            if (track.loop) {
-              const modOffset = elapsedInTrack % track.duration;
-              source.start(ctxNow, modOffset);
-            } else if (elapsedInTrack < track.duration) {
-              source.start(ctxNow, elapsedInTrack);
-            } else {
-              // このトラックの再生範囲はすでに終了済み
-              continue;
-            }
-          }
-
-          track.activeNodes.push({ source, gain: gainNode, panner: pannerNode });
-        }
-
-        updateTransportButtonsUI();
-        startAnimationLoop();
-      }
-
-      /**
-       * 再生を一時停止
-       */
-      function pausePlayback() {
-        if (!state.isPlaying) return;
-        if (state.audioCtx) {
-          const elapsed = state.audioCtx.currentTime - state.playStartTimeCtx;
-          state.currentPositionSec = Math.min(getTotalDuration(), state.playStartOffsetSec + elapsed);
-        }
-        for (const t of state.tracks) {
-          stopTrackNodes(t);
-        }
-        state.isPlaying = false;
-        stopAnimationLoop();
-        updateTransportButtonsUI();
-        updatePlayheadUI();
-      }
-
-      /**
-       * 再生を停止し、必要に応じて先頭へ戻す
-       */
-      function stopPlayback(resetToZero = true) {
-        for (const t of state.tracks) {
-          stopTrackNodes(t);
-        }
-        state.isPlaying = false;
-        stopAnimationLoop();
-        if (resetToZero) {
-          state.currentPositionSec = 0;
-          state.playStartOffsetSec = 0;
-        }
-        updateTransportButtonsUI();
-        updatePlayheadUI();
-      }
-
-      /**
-       * 再生中の設定変更（オフセットやループ変更）時に再生をシームレス再同期
-       */
-      function restartPlaybackIfPlaying() {
-        if (!state.isPlaying) return;
-        const elapsed = state.audioCtx ? (state.audioCtx.currentTime - state.playStartTimeCtx) : 0;
-        const nowPos = state.playStartOffsetSec + elapsed;
-        startPlayback(nowPos);
-      }
-
-      /**
-       * 任意秒数へシーク
-       */
-      function seekTo(targetSec) {
-        const totalDur = getTotalDuration();
-        const clamped = Math.max(0, Math.min(totalDur, targetSec));
-        state.currentPositionSec = clamped;
-        state.playStartOffsetSec = clamped;
-        updatePlayheadUI();
-        if (state.isPlaying) {
-          startPlayback(clamped);
-        }
-      }
-
-      function updateTransportButtonsUI() {
-        dom.iconPlay.classList.toggle('hidden', state.isPlaying);
-        dom.iconPause.classList.toggle('hidden', !state.isPlaying);
-        dom.labelPlayPause.textContent = state.isPlaying ? '一時停止' : '再生';
-      }
-
-      function startAnimationLoop() {
-        stopAnimationLoop();
-        const tick = () => {
-          if (!state.isPlaying || !state.audioCtx) return;
-          const elapsed = state.audioCtx.currentTime - state.playStartTimeCtx;
-          const pos = state.playStartOffsetSec + elapsed;
-          const totalDur = getTotalDuration();
-
-          if (pos >= totalDur) {
-            if (state.masterLoop && totalDur > 0) {
-              startPlayback(0);
-              return;
-            } else {
-              stopPlayback(true);
-              return;
-            }
-          }
-
-          state.currentPositionSec = pos;
-          updatePlayheadUI();
-          state.rafId = requestAnimationFrame(tick);
-        };
-        state.rafId = requestAnimationFrame(tick);
-      }
-
-      function stopAnimationLoop() {
-        if (state.rafId) {
-          cancelAnimationFrame(state.rafId);
-          state.rafId = null;
-        }
-      }
-
-      /**
-       * 選択またはドロップされたファイルをデコードしてトラックへ追加
-       */
+      // ファイルをデコードしてトラックに追加
       async function handleFiles(fileList) {
         if (!fileList || fileList.length === 0) return;
-        try {
-          await ensureAudioContext();
-        } catch (err) {
-          showToast(err.message, 'error');
-          return;
-        }
-
-        const files = Array.from(fileList);
+        const ctx = ensureAudioContext();
         let addedCount = 0;
 
-        for (const file of files) {
+        for (const file of Array.from(fileList)) {
           try {
+            showToast(`読み込み中: ${file.name}...`);
             const arrayBuffer = await file.arrayBuffer();
-            const decoded = await state.audioCtx.decodeAudioData(arrayBuffer);
-            const cleanName = file.name.replace(/\.[^/.]+$/, '');
-            addAudioTrack(decoded, cleanName);
+            const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+
+            const color = TRACK_COLORS[(nextTrackId - 1) % TRACK_COLORS.length];
+            tracks.push({
+              id: nextTrackId++,
+              name: file.name,
+              buffer: audioBuffer,
+              color,
+              volume: 1.0,
+              pan: 0.0,
+              offset: 0.0,
+              playbackRate: 1.0,
+              fadeIn: 0.0,
+              fadeOut: 0.0,
+              muted: false,
+              solo: false
+            });
             addedCount++;
           } catch (err) {
-            console.error('音声デコード失敗:', file.name, err);
-            showToast(`「${file.name}」の読み込みに失敗しました。非対応フォーマットか破損ファイルの可能性があります。`, 'warn');
+            console.error("Audio decode error:", err);
+            showToast(`エラー: ${file.name} を読み込めませんでした`);
           }
         }
 
         if (addedCount > 0) {
-          showToast(`${addedCount}件の音声トラックを追加しました。`, 'success');
+          renderAllTracks();
+          showToast(`${addedCount} 件の音声を追加しました`);
         }
       }
 
-      /**
-       * マイク録音の開始 / 停止トグル
-       */
-      async function toggleMicRecording() {
-        if (state.isRecording) {
-          stopMicRecording();
+      // トラック一覧の再描画
+      function renderAllTracks() {
+        tracksContainer.innerHTML = "";
+
+        if (tracks.length === 0) {
+          tracksContainer.appendChild(emptyState);
+          trackCountLabel.textContent = "0 トラック";
+          btnExportWav.disabled = true;
+          renderRuler();
+          updateTimeDisplay(0);
           return;
         }
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          showToast('お使いのブラウザはマイク録音に対応していません（HTTPSまたはlocalhostが必要です）。', 'error');
-          return;
-        }
+        btnExportWav.disabled = false;
+        trackCountLabel.textContent = `${tracks.length} トラック`;
+        const timelineWidth = getTimelineWidth();
+        renderRuler();
 
-        try {
-          await ensureAudioContext();
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-            ? 'audio/webm;codecs=opus'
-            : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+        tracks.forEach((track) => {
+          const row = document.createElement("div");
+          row.className = "track-row";
 
-          const recorder = mimeType
-            ? new MediaRecorder(stream, { mimeType })
-            : new MediaRecorder(stream);
+          // 左側コントロールパネル
+          const controls = document.createElement("div");
+          controls.className = "track-controls";
 
-          state.recordedChunks = [];
-          recorder.ondataavailable = (event) => {
-            if (event.data && event.data.size > 0) {
-              state.recordedChunks.push(event.data);
-            }
+          controls.innerHTML = `
+            <div class="track-header">
+              <div class="track-title-wrap">
+                <span class="track-color-dot" style="background:${track.color}"></span>
+                <span class="track-name" title="${track.name}">${track.name}</span>
+              </div>
+              <div class="track-actions">
+                <button class="btn-mini btn-mute ${track.muted ? "active-mute" : ""}" title="ミュート">M</button>
+                <button class="btn-mini btn-solo ${track.solo ? "active-solo" : ""}" title="ソロ">S</button>
+                <button class="btn-mini btn-dup" title="複製">複製</button>
+                <button class="btn-mini btn-del" title="削除">✕</button>
+              </div>
+            </div>
+            <div class="track-sliders">
+              <div class="slider-item">
+                <span>音量 <b class="val-vol">${Math.round(track.volume * 100)}%</b></span>
+                <input type="range" class="in-vol" min="0" max="1.5" step="0.01" value="${track.volume}">
+              </div>
+              <div class="slider-item">
+                <span>左右パン <b class="val-pan">${track.pan === 0 ? "C" : track.pan < 0 ? "L" + Math.abs(Math.round(track.pan * 100)) : "R" + Math.round(track.pan * 100)}</b></span>
+                <input type="range" class="in-pan" min="-1" max="1" step="0.05" value="${track.pan}">
+              </div>
+              <div class="slider-item">
+                <span>開始位置 <b class="val-off">${track.offset.toFixed(1)}s</b></span>
+                <input type="range" class="in-off" min="0" max="60" step="0.1" value="${track.offset}">
+              </div>
+              <div class="slider-item">
+                <span>速度 <b class="val-rate">${track.playbackRate.toFixed(2)}x</b></span>
+                <input type="range" class="in-rate" min="0.5" max="2.0" step="0.05" value="${track.playbackRate}">
+              </div>
+            </div>
+          `;
+
+          // ボタンイベント
+          controls.querySelector(".btn-mute").onclick = () => {
+            track.muted = !track.muted;
+            renderAllTracks();
+            if (isPlaying) restartPlayback();
           };
 
-          recorder.onstop = async () => {
-            // マイクストリームを停止してインジケーターを消灯
-            stream.getTracks().forEach((trk) => trk.stop());
-            clearInterval(state.recordTimerId);
-            state.recordTimerId = null;
-            state.isRecording = false;
-            updateRecordingUI(false);
+          controls.querySelector(".btn-solo").onclick = () => {
+            track.solo = !track.solo;
+            renderAllTracks();
+            if (isPlaying) restartPlayback();
+          };
 
-            const blob = new Blob(state.recordedChunks, { type: recorder.mimeType || 'audio/webm' });
-            state.recordedChunks = [];
+          controls.querySelector(".btn-dup").onclick = () => {
+            tracks.push({
+              ...track,
+              id: nextTrackId++,
+              name: track.name + " (コピー)",
+              offset: track.offset + 0.5
+            });
+            renderAllTracks();
+          };
 
-            if (blob.size < 100) {
-              showToast('録音データが短すぎるか取得できませんでした。', 'warn');
+          controls.querySelector(".btn-del").onclick = () => {
+            tracks = tracks.filter((t) => t.id !== track.id);
+            renderAllTracks();
+            if (isPlaying) restartPlayback();
+          };
+
+          // スライダーイベント
+          const inVol = controls.querySelector(".in-vol");
+          const valVol = controls.querySelector(".val-vol");
+          inVol.oninput = (e) => {
+            track.volume = parseFloat(e.target.value);
+            valVol.textContent = `${Math.round(track.volume * 100)}%`;
+            if (track._gainNode) track._gainNode.gain.value = track.volume;
+          };
+
+          const inPan = controls.querySelector(".in-pan");
+          const valPan = controls.querySelector(".val-pan");
+          inPan.oninput = (e) => {
+            track.pan = parseFloat(e.target.value);
+            valPan.textContent = track.pan === 0 ? "C" : track.pan < 0 ? "L" + Math.abs(Math.round(track.pan * 100)) : "R" + Math.round(track.pan * 100);
+            if (track._panNode) track._panNode.pan.value = track.pan;
+          };
+
+          const inOff = controls.querySelector(".in-off");
+          const valOff = controls.querySelector(".val-off");
+          inOff.oninput = (e) => {
+            track.offset = parseFloat(e.target.value);
+            valOff.textContent = `${track.offset.toFixed(1)}s`;
+            clip.style.left = `${track.offset * pixelsPerSecond}px`;
+            renderRuler();
+            updateTimeDisplay(getCurrentTime());
+          };
+
+          const inRate = controls.querySelector(".in-rate");
+          const valRate = controls.querySelector(".val-rate");
+          inRate.oninput = (e) => {
+            track.playbackRate = parseFloat(e.target.value);
+            valRate.textContent = `${track.playbackRate.toFixed(2)}x`;
+            const newW = (track.buffer.duration / track.playbackRate) * pixelsPerSecond;
+            clip.style.width = `${newW}px`;
+            drawWaveform(clipCanvas, track.buffer, track.color, newW);
+            renderRuler();
+            if (isPlaying) restartPlayback();
+          };
+
+          // 右側タイムラインレーン
+          const laneWrapper = document.createElement("div");
+          laneWrapper.className = "track-lane-wrapper";
+
+          const lane = document.createElement("div");
+          lane.className = "track-lane";
+          lane.style.width = `${timelineWidth}px`;
+
+          // 波形クリップ
+          const clip = document.createElement("div");
+          clip.className = "audio-clip";
+          const clipWidth = Math.max(12, (track.buffer.duration / track.playbackRate) * pixelsPerSecond);
+          clip.style.left = `${track.offset * pixelsPerSecond}px`;
+          clip.style.width = `${clipWidth}px`;
+          clip.style.backgroundColor = track.color + "cc";
+
+          const clipLabel = document.createElement("div");
+          clipLabel.className = "clip-label";
+          clipLabel.textContent = `${track.name} (${track.buffer.duration.toFixed(1)}s)`;
+
+          const clipCanvas = document.createElement("canvas");
+          clipCanvas.className = "clip-canvas";
+
+          clip.appendChild(clipLabel);
+          clip.appendChild(clipCanvas);
+
+          // クリップのドラッグ移動
+          let isDraggingClip = false;
+          let dragStartX = 0;
+          let initialOffset = 0;
+
+          clip.addEventListener("mousedown", (e) => {
+            isDraggingClip = true;
+            dragStartX = e.clientX;
+            initialOffset = track.offset;
+            e.stopPropagation();
+          });
+
+          window.addEventListener("mousemove", (e) => {
+            if (!isDraggingClip) return;
+            const deltaPx = e.clientX - dragStartX;
+            const newOffset = Math.max(0, initialOffset + deltaPx / pixelsPerSecond);
+            track.offset = Math.round(newOffset * 10) / 10;
+            clip.style.left = `${track.offset * pixelsPerSecond}px`;
+            inOff.max = Math.max(60, Math.ceil(track.offset + 20));
+            inOff.value = track.offset;
+            valOff.textContent = `${track.offset.toFixed(1)}s`;
+            renderRuler();
+            updateTimeDisplay(getCurrentTime());
+          });
+
+          window.addEventListener("mouseup", () => {
+            if (isDraggingClip) {
+              isDraggingClip = false;
+              if (isPlaying) restartPlayback();
+            }
+          });
+
+          // 再生ヘッド線
+          const playhead = document.createElement("div");
+          playhead.className = "playhead-line";
+          playhead.style.left = `${getCurrentTime() * pixelsPerSecond}px`;
+
+          lane.appendChild(clip);
+          lane.appendChild(playhead);
+          laneWrapper.appendChild(lane);
+
+          // 横スクロール同期
+          laneWrapper.addEventListener("scroll", () => {
+            rulerScroll.scrollLeft = laneWrapper.scrollLeft;
+            document.querySelectorAll(".track-lane-wrapper").forEach((el) => {
+              if (el !== laneWrapper) el.scrollLeft = laneWrapper.scrollLeft;
+            });
+          });
+
+          row.appendChild(controls);
+          row.appendChild(laneWrapper);
+          tracksContainer.appendChild(row);
+
+          // レイアウト確定後に波形を描画
+          requestAnimationFrame(() => {
+            drawWaveform(clipCanvas, track.buffer, track.color, clipWidth);
+          });
+        });
+
+        updateTimeDisplay(getCurrentTime());
+      }
+
+      // 現在の再生時間取得
+      function getCurrentTime() {
+        if (!isPlaying || !audioCtx) return pauseOffset;
+        return pauseOffset + (audioCtx.currentTime - playStartContextTime);
+      }
+
+      function updateTimeDisplay(currentSec) {
+        const total = getTotalDuration();
+        timeDisplay.textContent = `${formatTime(currentSec)} / ${formatTime(total)}`;
+        const px = currentSec * pixelsPerSecond;
+        document.querySelectorAll(".playhead-line").forEach((el) => {
+          el.style.left = `${px}px`;
+        });
+      }
+
+      // 再生処理
+      async function startPlayback() {
+        if (tracks.length === 0) return;
+        const ctx = ensureAudioContext();
+        if (ctx.state === "suspended") {
+          await ctx.resume();
+        }
+
+        stopAllSources();
+        const totalDuration = getTotalDuration();
+        if (pauseOffset >= totalDuration) {
+          pauseOffset = 0;
+        }
+
+        const hasSolo = tracks.some((t) => t.solo);
+        playStartContextTime = ctx.currentTime;
+        isPlaying = true;
+        btnPlayPause.textContent = "❚❚ 一時停止";
+
+        tracks.forEach((track) => {
+          const isAudible = hasSolo ? track.solo : !track.muted;
+          if (!isAudible) return;
+
+          const source = ctx.createBufferSource();
+          source.buffer = track.buffer;
+          source.playbackRate.value = track.playbackRate;
+
+          const gainNode = ctx.createGain();
+          gainNode.gain.value = track.volume;
+
+          const panNode = ctx.createStereoPanner();
+          panNode.pan.value = track.pan;
+
+          source.connect(gainNode);
+          gainNode.connect(panNode);
+          panNode.connect(masterGainNode);
+
+          track._gainNode = gainNode;
+          track._panNode = panNode;
+
+          const effectiveDur = track.buffer.duration / track.playbackRate;
+          const trackEnd = track.offset + effectiveDur;
+
+          if (pauseOffset < trackEnd) {
+            if (pauseOffset <= track.offset) {
+              const delay = track.offset - pauseOffset;
+              source.start(ctx.currentTime + delay, 0);
+            } else {
+              const bufferOffset = (pauseOffset - track.offset) * track.playbackRate;
+              source.start(ctx.currentTime, bufferOffset);
+            }
+            activeSources.push(source);
+          }
+        });
+
+        function tick() {
+          if (!isPlaying) return;
+          const now = getCurrentTime();
+          if (now >= totalDuration) {
+            if (loopCheckbox.checked && totalDuration > 0) {
+              pauseOffset = 0;
+              startPlayback();
+              return;
+            } else {
+              stopPlayback();
               return;
             }
-
-            try {
-              const arrayBuffer = await blob.arrayBuffer();
-              const audioBuffer = await state.audioCtx.decodeAudioData(arrayBuffer);
-              const label = `マイク録音 ${new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-              addAudioTrack(audioBuffer, label);
-              showToast('マイク録音をトラックに追加しました。', 'success');
-            } catch (err) {
-              console.error('録音デコードエラー:', err);
-              showToast('録音音声のデコードに失敗しました。', 'error');
-            }
-          };
-
-          recorder.start();
-          state.mediaRecorder = recorder;
-          state.isRecording = true;
-          state.recordStartPerfMs = performance.now();
-          updateRecordingUI(true);
-
-          state.recordTimerId = setInterval(() => {
-            const sec = (performance.now() - state.recordStartPerfMs) / 1000;
-            dom.recordingElapsed.textContent = formatTime(sec);
-          }, 100);
-
-          showToast('マイク録音を開始しました。', 'info');
-        } catch (err) {
-          console.error('マイクアクセスエラー:', err);
-          showToast('マイクの使用が許可されなかったか、利用できません。', 'error');
+          }
+          updateTimeDisplay(now);
+          rafId = requestAnimationFrame(tick);
         }
+        rafId = requestAnimationFrame(tick);
       }
 
-      function stopMicRecording() {
-        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
-          state.mediaRecorder.stop();
-        }
+      function stopAllSources() {
+        activeSources.forEach((src) => {
+          try { src.stop(); } catch (_) {}
+        });
+        activeSources = [];
+        cancelAnimationFrame(rafId);
       }
 
-      function updateRecordingUI(recording) {
-        dom.recordingBar.classList.toggle('hidden', !recording);
-        dom.labelRecordMic.textContent = recording ? '録音停止' : 'マイク録音';
-        dom.micDot.classList.toggle('animate-pulse', recording);
-        if (recording) {
-          dom.recordingElapsed.textContent = '00:00.0';
-          dom.btnRecordMic.className = 'flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white border border-rose-400 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-md shadow-rose-600/25';
-        } else {
-          dom.btnRecordMic.className = 'flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition';
-        }
-        layoutAllTimelines();
+      function pausePlayback() {
+        if (!isPlaying) return;
+        pauseOffset = getCurrentTime();
+        isPlaying = false;
+        stopAllSources();
+        btnPlayPause.textContent = "▶ 再生";
+        updateTimeDisplay(pauseOffset);
       }
 
-      /**
-       * OfflineAudioContext を使って全トラックを重ね合わせ、WAV Blob を生成してダウンロード
-       */
+      function stopPlayback() {
+        isPlaying = false;
+        stopAllSources();
+        pauseOffset = 0;
+        btnPlayPause.textContent = "▶ 再生";
+        updateTimeDisplay(0);
+      }
+
+      function restartPlayback() {
+        pauseOffset = getCurrentTime();
+        startPlayback();
+      }
+
+      // オフラインレンダリングでWAV書き出し
       async function exportMixedWav() {
-        if (state.tracks.length === 0 || state.isExporting) return;
+        if (tracks.length === 0) return;
+        const totalDuration = getTotalDuration();
+        if (totalDuration <= 0) return;
 
-        // 再生中なら一旦停止
-        if (state.isPlaying) {
-          pausePlayback();
-        }
-
-        state.isExporting = true;
-        dom.btnExportWav.disabled = true;
-        dom.labelExportWav.textContent = '合成中...';
-        showToast('OfflineAudioContext で音声を合成しています...', 'info', 2500);
+        showToast("WAVファイルを合成中...");
+        btnExportWav.disabled = true;
 
         try {
-          await ensureAudioContext();
-          const sampleRate = state.audioCtx.sampleRate || 44100;
+          const sampleRate = 44100;
+          const length = Math.ceil(totalDuration * sampleRate);
+          const offlineCtx = new OfflineAudioContext(2, length, sampleRate);
 
-          // 書き出し全体の長さを算出（ループ有効トラックも十分な尺を確保）
-          let renderDuration = 0.1;
-          for (const t of state.tracks) {
-            const endSec = t.loop ? Math.max(t.offset + t.duration * 2, t.offset + t.duration) : (t.offset + t.duration);
-            if (endSec > renderDuration) {
-              renderDuration = endSec;
-            }
-          }
-          // 安全のため最大300秒（5分）を上限とする
-          renderDuration = Math.min(300, Math.max(0.1, renderDuration));
-          const totalSamples = Math.ceil(renderDuration * sampleRate);
+          const offlineMaster = offlineCtx.createGain();
+          offlineMaster.gain.value = parseFloat(masterVolumeSlider.value);
+          offlineMaster.connect(offlineCtx.destination);
 
-          const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-          const offlineCtx = new OfflineCtx(2, totalSamples, sampleRate);
+          const hasSolo = tracks.some((t) => t.solo);
 
-          const offlineMasterGain = offlineCtx.createGain();
-          offlineMasterGain.gain.value = state.masterVolume;
-          offlineMasterGain.connect(offlineCtx.destination);
+          tracks.forEach((track) => {
+            const isAudible = hasSolo ? track.solo : !track.muted;
+            if (!isAudible) return;
 
-          for (const track of state.tracks) {
-            if (!isTrackAudible(track)) continue;
+            const source = offlineCtx.createBufferSource();
+            source.buffer = track.buffer;
+            source.playbackRate.value = track.playbackRate;
 
-            const src = offlineCtx.createBufferSource();
-            src.buffer = track.buffer;
-            src.loop = Boolean(track.loop);
+            const gainNode = offlineCtx.createGain();
+            gainNode.gain.value = track.volume;
 
-            const gain = offlineCtx.createGain();
-            gain.gain.value = track.volume;
+            const panNode = offlineCtx.createStereoPanner();
+            panNode.pan.value = track.pan;
 
-            if (typeof offlineCtx.createStereoPanner === 'function') {
-              const panner = offlineCtx.createStereoPanner();
-              panner.pan.value = track.pan;
-              src.connect(gain);
-              gain.connect(panner);
-              panner.connect(offlineMasterGain);
-            } else {
-              src.connect(gain);
-              gain.connect(offlineMasterGain);
-            }
+            source.connect(gainNode);
+            gainNode.connect(panNode);
+            panNode.connect(offlineMaster);
 
-            const startAt = Math.min(renderDuration, Math.max(0, track.offset));
-            if (track.loop) {
-              src.start(startAt, 0);
-            } else {
-              const playableDur = Math.max(0, Math.min(track.duration, renderDuration - startAt));
-              if (playableDur > 0) {
-                src.start(startAt, 0, playableDur);
-              }
-            }
-          }
+            source.start(track.offset);
+          });
 
           const renderedBuffer = await offlineCtx.startRendering();
-          const wavBlob = audioBufferToWavBlob(renderedBuffer);
-
-          // ダウンロード発火
+          const wavBlob = audioBufferToWav(renderedBuffer);
           const url = URL.createObjectURL(wavBlob);
-          const a = document.createElement('a');
-          const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-          a.href = url;
-          a.download = `layermix_${stamp}.wav`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
 
-          showToast('WAVファイルの書き出しが完了しました！', 'success');
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `mixed_audio_${Date.now()}.wav`;
+          a.click();
+          URL.revokeObjectURL(url);
+
+          showToast("WAVの書き出しが完了しました！");
         } catch (err) {
-          console.error('WAV書き出しエラー:', err);
-          showToast(`WAV書き出し中にエラーが発生しました: ${err.message}`, 'error');
+          console.error(err);
+          showToast("書き出し中にエラーが発生しました");
         } finally {
-          state.isExporting = false;
-          dom.labelExportWav.textContent = 'WAVで書き出し';
-          layoutAllTimelines();
+          btnExportWav.disabled = false;
         }
       }
 
-      /**
-       * AudioBuffer を 16-bit PCM WAV Blob に変換
-       */
-      function audioBufferToWavBlob(buffer) {
+      // AudioBuffer -> WAV Blob 変換
+      function audioBufferToWav(buffer) {
         const numChannels = buffer.numberOfChannels;
         const sampleRate = buffer.sampleRate;
         const format = 1; // PCM
         const bitDepth = 16;
-        const blockAlign = (numChannels * bitDepth) / 8;
-        const byteRate = sampleRate * blockAlign;
-        const dataLength = buffer.length * blockAlign;
-        const headerLength = 44;
-        const totalLength = headerLength + dataLength;
 
-        const arrayBuffer = new ArrayBuffer(totalLength);
+        const samples = buffer.length;
+        const blockAlign = numChannels * (bitDepth / 8);
+        const byteRate = sampleRate * blockAlign;
+        const dataSize = samples * blockAlign;
+        const bufferSize = 44 + dataSize;
+
+        const arrayBuffer = new ArrayBuffer(bufferSize);
         const view = new DataView(arrayBuffer);
 
-        const writeString = (offset, string) => {
-          for (let i = 0; i < string.length; i++) {
-            view.setUint8(offset + i, string.charCodeAt(i));
+        function writeString(offset, str) {
+          for (let i = 0; i < str.length; i++) {
+            view.setUint8(offset + i, str.charCodeAt(i));
           }
-        };
+        }
 
-        // RIFFチャンク
-        writeString(0, 'RIFF');
-        view.setUint32(4, 36 + dataLength, true);
-        writeString(8, 'WAVE');
-
-        // fmtチャンク
-        writeString(12, 'fmt ');
+        writeString(0, "RIFF");
+        view.setUint32(4, 36 + dataSize, true);
+        writeString(8, "WAVE");
+        writeString(12, "fmt ");
         view.setUint32(16, 16, true);
         view.setUint16(20, format, true);
         view.setUint16(22, numChannels, true);
@@ -1494,165 +1182,145 @@
         view.setUint32(28, byteRate, true);
         view.setUint16(32, blockAlign, true);
         view.setUint16(34, bitDepth, true);
+        writeString(36, "data");
+        view.setUint32(40, dataSize, true);
 
-        // dataチャンク
-        writeString(36, 'data');
-        view.setUint32(40, dataLength, true);
-
-        // チャンネルデータをインターリーブして16-bit PCMへ書き込み
         const channels = [];
         for (let c = 0; c < numChannels; c++) {
           channels.push(buffer.getChannelData(c));
         }
 
         let offset = 44;
-        for (let i = 0; i < buffer.length; i++) {
+        for (let i = 0; i < samples; i++) {
           for (let c = 0; c < numChannels; c++) {
-            let sample = channels[c][i];
-            // クリッピング防止
-            sample = Math.max(-1, Math.min(1, sample));
-            const intSample = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
-            view.setInt16(offset, intSample, true);
+            let sample = Math.max(-1, Math.min(1, channels[c][i]));
+            sample = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+            view.setInt16(offset, sample, true);
             offset += 2;
           }
         }
 
-        return new Blob([arrayBuffer], { type: 'audio/wav' });
+        return new Blob([arrayBuffer], { type: "audio/wav" });
       }
 
-      /**
-       * グローバルUIイベントのバインド
-       */
-      function bindEvents() {
-        dom.btnToggleGuide.addEventListener('click', () => {
-          dom.guidePanel.classList.toggle('hidden');
-        });
-        dom.btnCloseGuide.addEventListener('click', () => {
-          dom.guidePanel.classList.add('hidden');
-        });
+      // マイク録音
+      async function toggleRecording() {
+        if (isRecording) {
+          mediaRecorder.stop();
+          isRecording = false;
+          btnRecord.classList.remove("recording");
+          btnRecord.textContent = "● マイク録音";
+          return;
+        }
 
-        dom.btnPlayPause.addEventListener('click', () => {
-          if (state.isPlaying) {
-            pausePlayback();
-          } else {
-            startPlayback(state.currentPositionSec);
-          }
-        });
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          recordedChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
 
-        dom.btnStop.addEventListener('click', () => {
-          stopPlayback(true);
-        });
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) recordedChunks.push(e.data);
+          };
 
-        dom.btnMasterLoop.addEventListener('click', () => {
-          state.masterLoop = !state.masterLoop;
-          if (state.masterLoop) {
-            dom.btnMasterLoop.className = 'px-3 py-2.5 rounded-xl bg-sky-500 text-slate-950 border border-sky-400 text-xs font-semibold flex items-center gap-1.5 transition';
-          } else {
-            dom.btnMasterLoop.className = 'px-3 py-2.5 rounded-xl bg-surface hover:bg-slate-700 text-slate-300 border border-line text-xs font-medium flex items-center gap-1.5 transition';
-          }
-        });
+          mediaRecorder.onstop = async () => {
+            stream.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(recordedChunks, { type: "audio/webm" });
+            const file = new File([blob], `録音_${new Date().toLocaleTimeString()}.webm`, { type: "audio/webm" });
+            await handleFiles([file]);
+          };
 
-        dom.masterVolume.addEventListener('input', () => {
-          const val = parseFloat(dom.masterVolume.value);
-          state.masterVolume = val;
-          dom.masterVolumeLabel.textContent = `${Math.round(val * 100)}%`;
-          if (state.masterGain && state.audioCtx) {
-            state.masterGain.gain.setTargetAtTime(val, state.audioCtx.currentTime, 0.015);
-          }
-        });
-
-        dom.btnExportWav.addEventListener('click', exportMixedWav);
-
-        dom.btnAddFiles.addEventListener('click', () => {
-          dom.fileInput.click();
-        });
-
-        dom.fileInput.addEventListener('change', (e) => {
-          handleFiles(e.target.files);
-          e.target.value = '';
-        });
-
-        dom.btnRecordMic.addEventListener('click', toggleMicRecording);
-        dom.btnClearAll.addEventListener('click', clearAllTracks);
-
-        // ドラッグ＆ドロップ対応
-        ['dragenter', 'dragover'].forEach((evtName) => {
-          dom.dropZone.addEventListener(evtName, (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            dom.dropZone.classList.add('drop-active');
-          });
-        });
-
-        ['dragleave', 'drop'].forEach((evtName) => {
-          dom.dropZone.addEventListener(evtName, (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            dom.dropZone.classList.remove('drop-active');
-          });
-        });
-
-        dom.dropZone.addEventListener('drop', (e) => {
-          const files = e.dataTransfer && e.dataTransfer.files;
-          if (files && files.length > 0) {
-            handleFiles(files);
-          }
-        });
-
-        // マスターシークバーのクリック＆ドラッグスクラブ
-        let isScrubbing = false;
-        const scrubFromEvent = (e) => {
-          const totalDur = getTotalDuration();
-          if (totalDur <= 0) return;
-          const rect = dom.masterScrubTrack.getBoundingClientRect();
-          const clientX = e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX;
-          const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-          state.currentPositionSec = ratio * totalDur;
-          state.playStartOffsetSec = state.currentPositionSec;
-          updatePlayheadUI();
-        };
-
-        dom.masterScrubTrack.addEventListener('mousedown', (e) => {
-          isScrubbing = true;
-          scrubFromEvent(e);
-        });
-        window.addEventListener('mousemove', (e) => {
-          if (isScrubbing) scrubFromEvent(e);
-        });
-        window.addEventListener('mouseup', () => {
-          if (isScrubbing) {
-            isScrubbing = false;
-            if (state.isPlaying) startPlayback(state.currentPositionSec);
-          }
-        });
-
-        dom.masterScrubTrack.addEventListener('touchstart', (e) => {
-          isScrubbing = true;
-          scrubFromEvent(e);
-        }, { passive: true });
-        window.addEventListener('touchmove', (e) => {
-          if (isScrubbing) scrubFromEvent(e);
-        }, { passive: true });
-        window.addEventListener('touchend', () => {
-          if (isScrubbing) {
-            isScrubbing = false;
-            if (state.isPlaying) startPlayback(state.currentPositionSec);
-          }
-        });
-
-        // ウィンドウリサイズ時に波形キャンバスを再描画
-        let resizeTimer = null;
-        window.addEventListener('resize', () => {
-          clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(() => {
-            layoutAllTimelines();
-          }, 120);
-        });
+          mediaRecorder.start();
+          isRecording = true;
+          btnRecord.classList.add("recording");
+          btnRecord.textContent = "■ 録音停止";
+          showToast("マイク録音中...");
+        } catch (err) {
+          console.error(err);
+          showToast("マイクの使用が許可されませんでした");
+        }
       }
 
-      // 初期化実行
-      bindEvents();
-      layoutAllTimelines();
+      // イベント登録
+      btnAddFiles.addEventListener("click", () => fileInput.click());
+      dropZone.addEventListener("click", () => fileInput.click());
+
+      fileInput.addEventListener("change", async (e) => {
+        await handleFiles(e.target.files);
+        fileInput.value = "";
+      });
+
+      // 画面全体のドラッグ＆ドロップ対応
+      let dragCounter = 0;
+      window.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragCounter++;
+        document.body.classList.add("dragging-over");
+        dropZone.classList.add("active");
+      });
+
+      window.addEventListener("dragover", (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          document.body.classList.remove("dragging-over");
+          dropZone.classList.remove("active");
+        }
+      });
+
+      window.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        document.body.classList.remove("dragging-over");
+        dropZone.classList.remove("active");
+        if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+          await handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      // ルーラークリックで再生位置シーク
+      rulerCanvas.addEventListener("click", (e) => {
+        const rect = rulerCanvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const newTime = Math.max(0, clickX / pixelsPerSecond);
+        pauseOffset = newTime;
+        updateTimeDisplay(newTime);
+        if (isPlaying) startPlayback();
+      });
+
+      btnPlayPause.addEventListener("click", () => {
+        if (isPlaying) pausePlayback();
+        else startPlayback();
+      });
+
+      btnStop.addEventListener("click", stopPlayback);
+      btnRecord.addEventListener("click", toggleRecording);
+      btnExportWav.addEventListener("click", exportMixedWav);
+
+      btnClearAll.addEventListener("click", () => {
+        stopPlayback();
+        tracks = [];
+        renderAllTracks();
+      });
+
+      masterVolumeSlider.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        masterVolumeVal.textContent = `${Math.round(val * 100)}%`;
+        if (masterGainNode) masterGainNode.gain.value = val;
+      });
+
+      zoomSlider.addEventListener("input", (e) => {
+        pixelsPerSecond = parseInt(e.target.value, 10);
+        zoomVal.textContent = `${pixelsPerSecond} px/秒`;
+        renderAllTracks();
+      });
+
+      // 初期ルーラー描画
+      renderRuler();
     })();
   </script>
 </body>
