@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grid Photo Stitcher — グリッド結合＆画像くっつけスタジオ</title>
+  <title>Grid Photo Stitcher — 透過対応グリッド結合＆画像くっつけ</title>
   <style>
     :root {
       --bg-primary: #0f1117;
@@ -128,7 +128,7 @@
     .workspace {
       flex: 1;
       display: grid;
-      grid-template-columns: 340px 1fr;
+      grid-template-columns: 345px 1fr;
       min-height: calc(100vh - 57px);
     }
 
@@ -217,6 +217,15 @@
       cursor: pointer;
     }
 
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
     .merge-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -229,7 +238,7 @@
       line-height: 1.5;
     }
 
-    /* 右側メインステージ */
+    /* 右側メインステージ（透過確認用の市松模様） */
     .main-pane {
       display: flex;
       flex-direction: column;
@@ -262,6 +271,13 @@
       display: flex;
       align-items: flex-start;
       justify-content: center;
+      background-image:
+        linear-gradient(45deg, #161922 25%, transparent 25%),
+        linear-gradient(-45deg, #161922 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #161922 75%),
+        linear-gradient(-45deg, transparent 75%, #161922 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
     }
 
     .grid-board {
@@ -277,7 +293,7 @@
 
     .grid-cell {
       position: relative;
-      border: 1px dashed rgba(255, 255, 255, 0.22);
+      border: 1px dashed rgba(255, 255, 255, 0.25);
       border-radius: 4px;
       display: flex;
       flex-direction: column;
@@ -320,12 +336,13 @@
       color: var(--text-secondary);
       font-size: 0.76rem;
       pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
     }
 
     .cell-placeholder strong {
       display: block;
       font-size: 0.85rem;
-      color: #e2e8f0;
+      color: #f8fafc;
       margin-bottom: 2px;
     }
 
@@ -336,7 +353,7 @@
       z-index: 2;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.65rem;
-      background: rgba(0, 0, 0, 0.6);
+      background: rgba(0, 0, 0, 0.65);
       color: #f8fafc;
       padding: 1px 6px;
       border-radius: 999px;
@@ -382,7 +399,7 @@
   <header>
     <div class="brand">
       <h1>Grid Photo Stitcher</h1>
-      <span>グリッド結合＆画像くっつけ</span>
+      <span>透過対応・グリッド結合＆画像くっつけ</span>
     </div>
 
     <div class="header-actions">
@@ -390,9 +407,9 @@
       <input type="file" id="bulkFileInput" accept="image/*" multiple hidden />
 
       <select id="exportMime" style="width: auto;">
-        <option value="image/png">PNG保存</option>
+        <option value="image/png">PNG保存（透過対応）</option>
+        <option value="image/webp">WebP保存（透過対応）</option>
         <option value="image/jpeg">JPEG保存</option>
-        <option value="image/webp">WebP保存</option>
       </select>
 
       <button id="btnExportImage" class="btn-success">⬇ 1枚に結合して保存</button>
@@ -402,10 +419,10 @@
 
   <div class="workspace">
     <aside class="sidebar">
-      <!-- 1. グリッドサイズ -->
+      <!-- 1. グリッドサイズ＆背景透過 -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>1. グリッド枠サイズ</span>
+          <span>1. グリッド枠・背景透過設定</span>
         </div>
         <div class="row-2col">
           <div class="field">
@@ -420,13 +437,21 @@
         <div class="row-2col">
           <div class="field">
             <span>くっつける隙間 (px)</span>
-            <input type="number" id="gapInput" min="0" max="100" value="4" />
+            <input type="number" id="gapInput" min="0" max="100" value="0" />
           </div>
           <div class="field">
-            <span>全体の背景色</span>
+            <span>背景色（非透過時）</span>
             <input type="color" id="boardBgInput" value="#161922" />
           </div>
         </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="transparentBoardCheck" checked />
+          全体の背景を透過（透明）にする
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="transparentEmptyCellsCheck" checked />
+          未配置マスの背景を透過（透明）にする
+        </label>
       </div>
 
       <!-- 2. マスの結合・分割 -->
@@ -445,16 +470,24 @@
         </p>
       </div>
 
-      <!-- 3. 選択マスの画像設定 -->
+      <!-- 3. 選択マスの画像・透過度調整 -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>3. 選択マスの画像調整</span>
+          <span>3. 選択マスの画像・透過度調整</span>
         </div>
         <div class="merge-actions">
           <button id="btnCellUpload" class="btn-primary" disabled>🖼 画像を貼付</button>
           <button id="btnCellClearImg" class="btn-danger" disabled>✕ 画像を外す</button>
         </div>
         <input type="file" id="cellFileInput" accept="image/*" hidden />
+
+        <div class="field">
+          <div class="field-header">
+            <span>不透明度（0%＝完全透過）</span>
+            <input type="number" id="imgOpacityNum" class="num-inline" min="0" max="100" step="1" value="100" disabled />
+          </div>
+          <input type="range" id="imgOpacitySlider" min="0" max="100" step="1" value="100" disabled />
+        </div>
 
         <div class="field">
           <span>枠へのフィット方法</span>
@@ -489,7 +522,7 @@
     <main class="main-pane">
       <div class="info-bar">
         <span>グリッド構成: <strong class="info-badge" id="gridDimBadge">2行 × 2列</strong></span>
-        <span>枠数: <strong class="info-badge" id="blockCountBadge">4</strong></span>
+        <span>透過モード: <strong class="info-badge" id="transBadge">背景透過 ON</strong></span>
       </div>
 
       <div class="grid-stage" id="gridStage">
@@ -504,10 +537,12 @@
     (() => {
       let rowsCount = 2;
       let colsCount = 2;
-      let gapPx = 4;
+      let gapPx = 0;
       let boardBg = "#161922";
+      let transparentBoard = true;
+      let transparentEmptyCells = true;
 
-      // block: { id, row, col, rowSpan, colSpan, imgSrc, imgElement, fitMode, scale, posX, posY }
+      // block: { id, row, col, rowSpan, colSpan, imgSrc, imgElement, opacity, fitMode, scale, posX, posY }
       let blocks = [];
       let nextBlockId = 1;
       let selectedIds = new Set();
@@ -521,6 +556,8 @@
       const colsInput = document.getElementById("colsInput");
       const gapInput = document.getElementById("gapInput");
       const boardBgInput = document.getElementById("boardBgInput");
+      const transparentBoardCheck = document.getElementById("transparentBoardCheck");
+      const transparentEmptyCellsCheck = document.getElementById("transparentEmptyCellsCheck");
 
       const btnMerge = document.getElementById("btnMerge");
       const btnUnmerge = document.getElementById("btnUnmerge");
@@ -532,6 +569,8 @@
       const btnCellClearImg = document.getElementById("btnCellClearImg");
       const cellFileInput = document.getElementById("cellFileInput");
 
+      const imgOpacitySlider = document.getElementById("imgOpacitySlider");
+      const imgOpacityNum = document.getElementById("imgOpacityNum");
       const fitModeSelect = document.getElementById("fitModeSelect");
       const imgScaleSlider = document.getElementById("imgScaleSlider");
       const imgScaleNum = document.getElementById("imgScaleNum");
@@ -543,7 +582,7 @@
       const btnResetGrid = document.getElementById("btnResetGrid");
 
       const gridDimBadge = document.getElementById("gridDimBadge");
-      const blockCountBadge = document.getElementById("blockCountBadge");
+      const transBadge = document.getElementById("transBadge");
       const gridBoard = document.getElementById("gridBoard");
       const toastEl = document.getElementById("toast");
 
@@ -573,6 +612,7 @@
               colSpan: 1,
               imgSrc: null,
               imgElement: null,
+              opacity: 1,
               fitMode: "cover",
               scale: 1,
               posX: 0,
@@ -627,6 +667,7 @@
           colSpan: maxC - minC + 1,
           imgSrc: firstWithImg ? firstWithImg.imgSrc : null,
           imgElement: firstWithImg ? firstWithImg.imgElement : null,
+          opacity: firstWithImg ? firstWithImg.opacity : 1,
           fitMode: firstWithImg ? firstWithImg.fitMode : "cover",
           scale: firstWithImg ? firstWithImg.scale : 1,
           posX: firstWithImg ? firstWithImg.posX : 0,
@@ -658,6 +699,7 @@
                 colSpan: 1,
                 imgSrc: null,
                 imgElement: null,
+                opacity: 1,
                 fitMode: "cover",
                 scale: 1,
                 posX: 0,
@@ -681,6 +723,7 @@
           img.onload = () => {
             block.imgSrc = e.target.result;
             block.imgElement = img;
+            block.opacity = 1;
             block.scale = 1;
             block.posX = 0;
             block.posY = 0;
@@ -703,6 +746,8 @@
 
         btnCellUpload.disabled = !hasSel;
         btnCellClearImg.disabled = !hasImg;
+        imgOpacitySlider.disabled = !hasImg;
+        imgOpacityNum.disabled = !hasImg;
         fitModeSelect.disabled = !hasImg;
         imgScaleSlider.disabled = !hasImg;
         imgScaleNum.disabled = !hasImg;
@@ -711,6 +756,9 @@
 
         if (hasImg) {
           const lead = sel.find((b) => b.imgElement);
+          const pct = Math.round(lead.opacity * 100);
+          imgOpacitySlider.value = pct;
+          imgOpacityNum.value = pct;
           fitModeSelect.value = lead.fitMode;
           imgScaleSlider.value = Math.min(3, Math.max(0.5, lead.scale));
           imgScaleNum.value = lead.scale;
@@ -721,13 +769,13 @@
 
       function renderGrid() {
         gridDimBadge.textContent = `${rowsCount}行 × ${colsCount}列`;
-        blockCountBadge.textContent = `${blocks.length}`;
+        transBadge.textContent = transparentBoard ? "背景透過 ON" : "背景透過 OFF";
 
         gridBoard.style.gridTemplateColumns = `repeat(${colsCount}, minmax(0, 1fr))`;
         gridBoard.style.gridTemplateRows = `repeat(${rowsCount}, minmax(120px, 1fr))`;
         gridBoard.style.gap = `${gapPx}px`;
         gridBoard.style.padding = `${gapPx}px`;
-        gridBoard.style.backgroundColor = boardBg;
+        gridBoard.style.backgroundColor = transparentBoard ? "transparent" : boardBg;
 
         gridBoard.innerHTML = "";
 
@@ -738,29 +786,30 @@
           el.className = `grid-cell${selectedIds.has(block.id) ? " selected" : ""}`;
           el.style.gridRow = `${block.row} / span ${block.rowSpan}`;
           el.style.gridColumn = `${block.col} / span ${block.colSpan}`;
-          el.style.backgroundColor = "rgba(255, 255, 255, 0.03)";
-
-          const badge = document.createElement("span");
-          badge.className = "cell-badge";
-          badge.textContent = `${block.rowSpan}×${block.colSpan}`;
-          el.appendChild(badge);
 
           if (block.imgSrc) {
+            el.style.backgroundColor = "transparent";
             const imgEl = document.createElement("img");
             imgEl.className = "cell-img-preview";
             imgEl.src = block.imgSrc;
+            imgEl.style.opacity = String(block.opacity);
             imgEl.style.objectFit = block.fitMode;
             imgEl.style.objectPosition = `${50 + block.posX * 0.5}% ${50 + block.posY * 0.5}%`;
             imgEl.style.transform = `scale(${block.scale})`;
             el.appendChild(imgEl);
           } else {
+            el.style.backgroundColor = transparentEmptyCells ? "transparent" : "rgba(255, 255, 255, 0.04)";
             const ph = document.createElement("div");
             ph.className = "cell-placeholder";
             ph.innerHTML = `<strong>＋ 画像を配置</strong>クリックまたはD&D`;
             el.appendChild(ph);
           }
 
-          // マス選択＆矩形ドラッグ選択
+          const badge = document.createElement("span");
+          badge.className = "cell-badge";
+          badge.textContent = `${block.rowSpan}×${block.colSpan}${block.imgSrc ? ` (${Math.round(block.opacity * 100)}%)` : ""}`;
+          el.appendChild(badge);
+
           el.addEventListener("mousedown", (e) => {
             if (e.button !== 0) return;
             isMouseDragging = true;
@@ -793,7 +842,6 @@
             renderGrid();
           });
 
-          // マスへの直接ドラッグ＆ドロップ
           el.addEventListener("dragover", (e) => {
             e.preventDefault();
             el.classList.add("file-hover");
@@ -817,7 +865,7 @@
         syncControls();
       }
 
-      // 1枚の画像としてキャンバス合成・書き出し
+      // 透過を保持したまま1枚の画像に合成・書き出し
       function exportCombinedImage() {
         const boardRect = gridBoard.getBoundingClientRect();
         const scaleFactor = Math.max(1, 1600 / Math.max(600, boardRect.width));
@@ -829,8 +877,15 @@
         canvas.height = outH;
         const ctx = canvas.getContext("2d");
 
-        ctx.fillStyle = boardBg;
-        ctx.fillRect(0, 0, outW, outH);
+        const mime = exportMime.value;
+        const isTransparentOutput = transparentBoard && mime !== "image/jpeg";
+
+        if (!isTransparentOutput) {
+          ctx.fillStyle = boardBg;
+          ctx.fillRect(0, 0, outW, outH);
+        } else {
+          ctx.clearRect(0, 0, outW, outH);
+        }
 
         const scaledGap = gapPx * scaleFactor;
         const innerW = outW - scaledGap * (colsCount + 1);
@@ -852,6 +907,7 @@
           ctx.beginPath();
           ctx.rect(x, y, w, h);
           ctx.clip();
+          ctx.globalAlpha = Math.max(0, Math.min(1, block.opacity));
 
           const img = block.imgElement;
           const natW = img.naturalWidth;
@@ -880,7 +936,6 @@
           ctx.restore();
         });
 
-        const mime = exportMime.value;
         const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
 
         canvas.toBlob(
@@ -889,10 +944,10 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `grid_stitched_${rowsCount}x${colsCount}.${ext}`;
+            a.download = `grid_transparent_${rowsCount}x${colsCount}.${ext}`;
             a.click();
             URL.revokeObjectURL(url);
-            showToast("くっつけた画像を保存しました！");
+            showToast("透過画像を保存しました！");
           },
           mime,
           0.95
@@ -920,11 +975,18 @@
         boardBg = e.target.value;
         renderGrid();
       });
+      transparentBoardCheck.addEventListener("change", (e) => {
+        transparentBoard = e.target.checked;
+        renderGrid();
+      });
+      transparentEmptyCellsCheck.addEventListener("change", (e) => {
+        transparentEmptyCells = e.target.checked;
+        renderGrid();
+      });
 
       btnMerge.addEventListener("click", mergeSelected);
       btnUnmerge.addEventListener("click", unmergeSelected);
 
-      // 個別マスへの画像貼付
       btnCellUpload.addEventListener("click", () => {
         const sel = getSelectedBlocks();
         if (sel.length === 0) return;
@@ -941,12 +1003,10 @@
         cellFileInput.value = "";
       });
 
-      // 複数画像の一括配置
       btnBulkUpload.addEventListener("click", () => bulkFileInput.click());
       bulkFileInput.addEventListener("change", (e) => {
         const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith("image/"));
         if (files.length === 0) return;
-
         const sorted = [...blocks].sort((a, b) => (a.row - b.row) || (a.col - b.col));
         files.slice(0, sorted.length).forEach((file, idx) => {
           attachImageToBlock(sorted[idx], file);
@@ -954,7 +1014,6 @@
         bulkFileInput.value = "";
       });
 
-      // 画像を外す
       btnCellClearImg.addEventListener("click", () => {
         getSelectedBlocks().forEach((b) => {
           b.imgSrc = null;
@@ -963,7 +1022,23 @@
         renderGrid();
       });
 
-      // フィット・拡大・位置調整
+      function applyOpacityPct(pct) {
+        const clamped = Math.max(0, Math.min(100, parseFloat(pct)));
+        if (isNaN(clamped)) return;
+        getSelectedBlocks().forEach((b) => {
+          if (b.imgElement) b.opacity = clamped / 100;
+        });
+        renderGrid();
+      }
+      imgOpacitySlider.addEventListener("input", (e) => {
+        imgOpacityNum.value = e.target.value;
+        applyOpacityPct(e.target.value);
+      });
+      imgOpacityNum.addEventListener("input", (e) => {
+        imgOpacitySlider.value = Math.max(0, Math.min(100, parseFloat(e.target.value) || 0));
+        applyOpacityPct(e.target.value);
+      });
+
       fitModeSelect.addEventListener("change", (e) => {
         getSelectedBlocks().forEach((b) => {
           if (b.imgElement) b.fitMode = e.target.value;
