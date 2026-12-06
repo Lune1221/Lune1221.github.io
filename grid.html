@@ -33,7 +33,6 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      user-select: none;
     }
 
     header {
@@ -45,6 +44,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      position: relative;
+      z-index: 10;
     }
 
     .brand {
@@ -87,6 +88,7 @@
       align-items: center;
       gap: 6px;
       transition: all 0.15s ease;
+      touch-action: manipulation;
     }
 
     button:hover:not(:disabled) {
@@ -130,6 +132,8 @@
       display: grid;
       grid-template-columns: 345px 1fr;
       min-height: calc(100vh - 57px);
+      position: relative;
+      z-index: 1;
     }
 
     .sidebar {
@@ -140,6 +144,8 @@
       flex-direction: column;
       gap: 14px;
       overflow-y: auto;
+      position: relative;
+      z-index: 2;
     }
 
     .panel-card {
@@ -238,12 +244,13 @@
       line-height: 1.5;
     }
 
-    /* 右側メインステージ（透過確認用の市松模様） */
     .main-pane {
       display: flex;
       flex-direction: column;
       background: #0b0d12;
       overflow: hidden;
+      position: relative;
+      z-index: 1;
     }
 
     .info-bar {
@@ -289,6 +296,7 @@
       border-radius: 10px;
       box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
       overflow: hidden;
+      touch-action: none;
     }
 
     .grid-cell {
@@ -302,7 +310,8 @@
       cursor: pointer;
       min-height: 100px;
       overflow: hidden;
-      transition: outline-color 0.12s ease, border-color 0.12s ease;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .grid-cell:hover {
@@ -403,7 +412,7 @@
     </div>
 
     <div class="header-actions">
-      <button id="btnBulkUpload" class="btn-primary">＋ 複数画像を一括配置</button>
+      <button id="btnBulkUpload" type="button" class="btn-primary">＋ 複数画像を一括配置</button>
       <input type="file" id="bulkFileInput" accept="image/*" multiple hidden />
 
       <select id="exportMime" style="width: auto;">
@@ -412,8 +421,8 @@
         <option value="image/jpeg">JPEG保存</option>
       </select>
 
-      <button id="btnExportImage" class="btn-success">⬇ 1枚に結合して保存</button>
-      <button id="btnResetGrid" class="btn-danger">↺ 初期化</button>
+      <button id="btnExportImage" type="button" class="btn-success">⬇ 1枚に結合して保存</button>
+      <button id="btnResetGrid" type="button" class="btn-danger">↺ 初期化</button>
     </div>
   </header>
 
@@ -461,12 +470,12 @@
           <span id="selectedCountLabel" style="font-weight:400; color:#38bdf8;">0個選択</span>
         </div>
         <div class="merge-actions">
-          <button id="btnMerge" class="btn-primary" disabled>⊞ 選択を結合</button>
-          <button id="btnUnmerge" class="btn-warning" disabled>⊟ 結合を解除</button>
+          <button id="btnMerge" type="button" class="btn-primary" disabled>⊞ 選択を結合</button>
+          <button id="btnUnmerge" type="button" class="btn-warning" disabled>⊟ 結合を解除</button>
         </div>
         <p class="help-text">
-          ・複数マスをドラッグ選択して「選択を結合」を押すと大きな枠になり、まとめて1枚の画像をくっつけられます。<br />
-          ・各マスをクリックして画像を選ぶか、直接画像をドラッグ＆ドロップしてください。
+          ・マスをクリック/タップで選択し、複数マスをドラッグすると範囲選択できます。<br />
+          ・選択した長方形範囲を「選択を結合」で1つの大きな枠にまとめられます。
         </p>
       </div>
 
@@ -476,8 +485,8 @@
           <span>3. 選択マスの画像・透過度調整</span>
         </div>
         <div class="merge-actions">
-          <button id="btnCellUpload" class="btn-primary" disabled>🖼 画像を貼付</button>
-          <button id="btnCellClearImg" class="btn-danger" disabled>✕ 画像を外す</button>
+          <button id="btnCellUpload" type="button" class="btn-primary" disabled>🖼 画像を貼付</button>
+          <button id="btnCellClearImg" type="button" class="btn-danger" disabled>✕ 画像を外す</button>
         </div>
         <input type="file" id="cellFileInput" accept="image/*" hidden />
 
@@ -542,13 +551,15 @@
       let transparentBoard = true;
       let transparentEmptyCells = true;
 
-      // block: { id, row, col, rowSpan, colSpan, imgSrc, imgElement, opacity, fitMode, scale, posX, posY }
       let blocks = [];
       let nextBlockId = 1;
       let selectedIds = new Set();
 
-      let isMouseDragging = false;
-      let dragStartBlock = null;
+      // ポインター操作管理（クリック/タップ と ドラッグ範囲選択を分離）
+      let pointerDownBlock = null;
+      let pointerStartX = 0;
+      let pointerStartY = 0;
+      let isRangeDragging = false;
       let activeUploadBlockId = null;
 
       // DOM要素
@@ -767,6 +778,23 @@
         }
       }
 
+      function selectRangeBetween(startB, endB) {
+        const r1 = Math.min(startB.row, endB.row);
+        const r2 = Math.max(startB.row + startB.rowSpan - 1, endB.row + endB.rowSpan - 1);
+        const c1 = Math.min(startB.col, endB.col);
+        const c2 = Math.max(startB.col + startB.colSpan - 1, endB.col + endB.colSpan - 1);
+
+        const nextSel = new Set();
+        blocks.forEach((b) => {
+          const bR2 = b.row + b.rowSpan - 1;
+          const bC2 = b.col + b.colSpan - 1;
+          if (!(b.row > r2 || bR2 < r1 || b.col > c2 || bC2 < c1)) {
+            nextSel.add(b.id);
+          }
+        });
+        selectedIds = nextSel;
+      }
+
       function renderGrid() {
         gridDimBadge.textContent = `${rowsCount}行 × ${colsCount}列`;
         transBadge.textContent = transparentBoard ? "背景透過 ON" : "背景透過 OFF";
@@ -801,7 +829,7 @@
             el.style.backgroundColor = transparentEmptyCells ? "transparent" : "rgba(255, 255, 255, 0.04)";
             const ph = document.createElement("div");
             ph.className = "cell-placeholder";
-            ph.innerHTML = `<strong>＋ 画像を配置</strong>クリックまたはD&D`;
+            ph.innerHTML = `<strong>＋ 枠を選択</strong>D&Dで画像配置`;
             el.appendChild(ph);
           }
 
@@ -810,10 +838,32 @@
           badge.textContent = `${block.rowSpan}×${block.colSpan}${block.imgSrc ? ` (${Math.round(block.opacity * 100)}%)` : ""}`;
           el.appendChild(badge);
 
-          el.addEventListener("mousedown", (e) => {
-            if (e.button !== 0) return;
-            isMouseDragging = true;
-            dragStartBlock = block;
+          // ポインター押下（クリック/タップ開始）
+          el.addEventListener("pointerdown", (e) => {
+            if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+            pointerDownBlock = block;
+            pointerStartX = e.clientX;
+            pointerStartY = e.clientY;
+            isRangeDragging = false;
+          });
+
+          // ドラッグ中の範囲更新
+          el.addEventListener("pointerenter", (e) => {
+            if (!pointerDownBlock) return;
+            const dist = Math.hypot(e.clientX - pointerStartX, e.clientY - pointerStartY);
+            if (dist >= 6 || isRangeDragging) {
+              isRangeDragging = true;
+              selectRangeBetween(pointerDownBlock, block);
+              renderGrid();
+            }
+          });
+
+          // クリック/タップ完了時の選択処理
+          el.addEventListener("click", (e) => {
+            if (isRangeDragging) {
+              isRangeDragging = false;
+              return;
+            }
             if (e.ctrlKey || e.metaKey) {
               if (selectedIds.has(block.id)) selectedIds.delete(block.id);
               else selectedIds.add(block.id);
@@ -823,25 +873,7 @@
             renderGrid();
           });
 
-          el.addEventListener("mouseenter", () => {
-            if (!isMouseDragging || !dragStartBlock) return;
-            const r1 = Math.min(dragStartBlock.row, block.row);
-            const r2 = Math.max(dragStartBlock.row + dragStartBlock.rowSpan - 1, block.row + block.rowSpan - 1);
-            const c1 = Math.min(dragStartBlock.col, block.col);
-            const c2 = Math.max(dragStartBlock.col + dragStartBlock.colSpan - 1, block.col + block.colSpan - 1);
-
-            const nextSel = new Set();
-            blocks.forEach((b) => {
-              const bR2 = b.row + b.rowSpan - 1;
-              const bC2 = b.col + b.colSpan - 1;
-              if (!(b.row > r2 || bR2 < r1 || b.col > c2 || bC2 < c1)) {
-                nextSel.add(b.id);
-              }
-            });
-            selectedIds = nextSel;
-            renderGrid();
-          });
-
+          // マスへの直接ドラッグ＆ドロップ
           el.addEventListener("dragover", (e) => {
             e.preventDefault();
             el.classList.add("file-hover");
@@ -865,7 +897,13 @@
         syncControls();
       }
 
-      // 透過を保持したまま1枚の画像に合成・書き出し
+      window.addEventListener("pointerup", () => {
+        pointerDownBlock = null;
+        setTimeout(() => {
+          isRangeDragging = false;
+        }, 0);
+      });
+
       function exportCombinedImage() {
         const boardRect = gridBoard.getBoundingClientRect();
         const scaleFactor = Math.max(1, 1600 / Math.max(600, boardRect.width));
@@ -953,11 +991,6 @@
           0.95
         );
       }
-
-      window.addEventListener("mouseup", () => {
-        isMouseDragging = false;
-        dragStartBlock = null;
-      });
 
       rowsInput.addEventListener("change", (e) => {
         initGrid(parseInt(e.target.value, 10) || 1, colsCount);
