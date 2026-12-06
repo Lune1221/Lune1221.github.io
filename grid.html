@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grid Photo Stitcher — 透過対応グリッド結合＆画像くっつけ</title>
+  <title>Exact Pixel Grid Stitcher — 実ピクセル基準の画像くっつけ</title>
   <style>
     :root {
       --bg-primary: #0f1117;
@@ -44,8 +44,6 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      position: relative;
-      z-index: 10;
     }
 
     .brand {
@@ -88,7 +86,6 @@
       align-items: center;
       gap: 6px;
       transition: all 0.15s ease;
-      touch-action: manipulation;
     }
 
     button:hover:not(:disabled) {
@@ -132,8 +129,6 @@
       display: grid;
       grid-template-columns: 345px 1fr;
       min-height: calc(100vh - 57px);
-      position: relative;
-      z-index: 1;
     }
 
     .sidebar {
@@ -144,8 +139,6 @@
       flex-direction: column;
       gap: 14px;
       overflow-y: auto;
-      position: relative;
-      z-index: 2;
     }
 
     .panel-card {
@@ -249,8 +242,6 @@
       flex-direction: column;
       background: #0b0d12;
       overflow: hidden;
-      position: relative;
-      z-index: 1;
     }
 
     .info-bar {
@@ -276,7 +267,7 @@
       padding: 24px;
       overflow: auto;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: center;
       background-image:
         linear-gradient(45deg, #161922 25%, transparent 25%),
@@ -287,86 +278,13 @@
       background-position: 0 0, 0 10px, 10px -10px, -10px 0;
     }
 
-    .grid-board {
-      display: grid;
-      width: 100%;
-      max-width: 1120px;
-      min-height: 480px;
-      border: 2px solid var(--border-color);
-      border-radius: 10px;
-      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-      overflow: hidden;
-      touch-action: none;
-    }
-
-    .grid-cell {
-      position: relative;
-      border: 1px dashed rgba(255, 255, 255, 0.25);
-      border-radius: 4px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
+    #previewCanvas {
+      max-width: 100%;
+      max-height: calc(100vh - 135px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.2);
       cursor: pointer;
-      min-height: 100px;
-      overflow: hidden;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    .grid-cell:hover {
-      border-color: rgba(165, 180, 252, 0.75);
-    }
-
-    .grid-cell.selected {
-      outline: 3px solid #38bdf8;
-      outline-offset: -2px;
-      z-index: 3;
-    }
-
-    .grid-cell.file-hover {
-      outline: 3px dashed #34d399;
-      background-color: rgba(16, 185, 129, 0.18) !important;
-    }
-
-    .cell-img-preview {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-
-    .cell-placeholder {
-      position: relative;
-      z-index: 1;
-      text-align: center;
-      padding: 6px;
-      color: var(--text-secondary);
-      font-size: 0.76rem;
-      pointer-events: none;
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-    }
-
-    .cell-placeholder strong {
-      display: block;
-      font-size: 0.85rem;
-      color: #f8fafc;
-      margin-bottom: 2px;
-    }
-
-    .cell-badge {
-      position: absolute;
-      top: 5px;
-      left: 5px;
-      z-index: 2;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.65rem;
-      background: rgba(0, 0, 0, 0.65);
-      color: #f8fafc;
-      padding: 1px 6px;
-      border-radius: 999px;
-      pointer-events: none;
+      touch-action: none;
     }
 
     .toast {
@@ -400,6 +318,9 @@
         border-right: none;
         border-bottom: 1px solid var(--border-color);
       }
+      #previewCanvas {
+        max-height: 60vh;
+      }
     }
   </style>
 </head>
@@ -407,8 +328,8 @@
 
   <header>
     <div class="brand">
-      <h1>Grid Photo Stitcher</h1>
-      <span>透過対応・グリッド結合＆画像くっつけ</span>
+      <h1>Exact Pixel Grid Stitcher</h1>
+      <span>実ピクセル基準・画像くっつけ</span>
     </div>
 
     <div class="header-actions">
@@ -421,32 +342,32 @@
         <option value="image/jpeg">JPEG保存</option>
       </select>
 
-      <button id="btnExportImage" type="button" class="btn-success">⬇ 1枚に結合して保存</button>
+      <button id="btnExportImage" type="button" class="btn-success">⬇ 合成画像を保存</button>
       <button id="btnResetGrid" type="button" class="btn-danger">↺ 初期化</button>
     </div>
   </header>
 
   <div class="workspace">
     <aside class="sidebar">
-      <!-- 1. グリッドサイズ＆背景透過 -->
+      <!-- 1. グリッド配置＆背景透過 -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>1. グリッド枠・背景透過設定</span>
+          <span>1. 配置マス数・背景透過</span>
         </div>
         <div class="row-2col">
           <div class="field">
-            <span>行数（縦）</span>
-            <input type="number" id="rowsInput" min="1" max="12" value="2" />
+            <span>行数（縦方向）</span>
+            <input type="number" id="rowsInput" min="1" max="12" value="1" />
           </div>
           <div class="field">
-            <span>列数（横）</span>
+            <span>列数（横方向）</span>
             <input type="number" id="colsInput" min="1" max="12" value="2" />
           </div>
         </div>
         <div class="row-2col">
           <div class="field">
-            <span>くっつける隙間 (px)</span>
-            <input type="number" id="gapInput" min="0" max="100" value="0" />
+            <span>隙間 (px)</span>
+            <input type="number" id="gapInput" min="0" max="500" value="0" />
           </div>
           <div class="field">
             <span>背景色（非透過時）</span>
@@ -457,10 +378,9 @@
           <input type="checkbox" id="transparentBoardCheck" checked />
           全体の背景を透過（透明）にする
         </label>
-        <label class="checkbox-label">
-          <input type="checkbox" id="transparentEmptyCellsCheck" checked />
-          未配置マスの背景を透過（透明）にする
-        </label>
+        <p class="help-text">
+          例: 500×900の画像を<b>1行×2列（横）</b>に並べると <b>1000×900px</b>、<b>2行×1列（縦）</b>に並べると <b>500×1800px</b> になります。
+        </p>
       </div>
 
       <!-- 2. マスの結合・分割 -->
@@ -474,15 +394,14 @@
           <button id="btnUnmerge" type="button" class="btn-warning" disabled>⊟ 結合を解除</button>
         </div>
         <p class="help-text">
-          ・マスをクリック/タップで選択し、複数マスをドラッグすると範囲選択できます。<br />
-          ・選択した長方形範囲を「選択を結合」で1つの大きな枠にまとめられます。
+          キャンバス上のマスをクリックまたはドラッグして選択できます。
         </p>
       </div>
 
       <!-- 3. 選択マスの画像・透過度調整 -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>3. 選択マスの画像・透過度調整</span>
+          <span>3. 選択マスの画像・透過度</span>
         </div>
         <div class="merge-actions">
           <button id="btnCellUpload" type="button" class="btn-primary" disabled>🖼 画像を貼付</button>
@@ -499,43 +418,23 @@
         </div>
 
         <div class="field">
-          <span>枠へのフィット方法</span>
-          <select id="fitModeSelect" disabled>
-            <option value="cover">カバー（枠いっぱいに切り抜き）</option>
-            <option value="contain">フィット（画像全体を収める）</option>
-            <option value="fill">引き伸ばし（枠ぴったり変形）</option>
-          </select>
-        </div>
-
-        <div class="field">
           <div class="field-header">
             <span>拡大率</span>
-            <input type="number" id="imgScaleNum" class="num-inline" min="0.2" max="5" step="0.05" value="1" disabled />
+            <input type="number" id="imgScaleNum" class="num-inline" min="0.1" max="5" step="0.05" value="1" disabled />
           </div>
-          <input type="range" id="imgScaleSlider" min="0.5" max="3" step="0.05" value="1" disabled />
-        </div>
-
-        <div class="row-2col">
-          <div class="field">
-            <span>横位置 (X %)</span>
-            <input type="number" id="imgPosX" min="-100" max="100" step="1" value="0" disabled />
-          </div>
-          <div class="field">
-            <span>縦位置 (Y %)</span>
-            <input type="number" id="imgPosY" min="-100" max="100" step="1" value="0" disabled />
-          </div>
+          <input type="range" id="imgScaleSlider" min="0.2" max="3" step="0.05" value="1" disabled />
         </div>
       </div>
     </aside>
 
     <main class="main-pane">
       <div class="info-bar">
-        <span>グリッド構成: <strong class="info-badge" id="gridDimBadge">2行 × 2列</strong></span>
-        <span>透過モード: <strong class="info-badge" id="transBadge">背景透過 ON</strong></span>
+        <span>出力サイズ: <strong class="info-badge" id="outSizeBadge">0 × 0 px</strong></span>
+        <span>配置: <strong class="info-badge" id="layoutBadge">1行 × 2列</strong></span>
       </div>
 
       <div class="grid-stage" id="gridStage">
-        <div class="grid-board" id="gridBoard"></div>
+        <canvas id="previewCanvas" width="1000" height="900"></canvas>
       </div>
     </main>
   </div>
@@ -544,18 +443,28 @@
 
   <script>
     (() => {
-      let rowsCount = 2;
+      let rowsCount = 1;
       let colsCount = 2;
       let gapPx = 0;
       let boardBg = "#161922";
       let transparentBoard = true;
-      let transparentEmptyCells = true;
 
+      // block: { id, row, col, rowSpan, colSpan, imgSrc, imgElement, opacity, scale }
       let blocks = [];
       let nextBlockId = 1;
       let selectedIds = new Set();
 
-      // ポインター操作管理（クリック/タップ と ドラッグ範囲選択を分離）
+      // 描画レイアウト計算キャッシュ（クリック/ドラッグ判定用）
+      let currentLayout = {
+        totalW: 1000,
+        totalH: 900,
+        colWidths: [500, 500],
+        rowHeights: [900],
+        colX: [0, 500],
+        rowY: [0],
+        blockRects: []
+      };
+
       let pointerDownBlock = null;
       let pointerStartX = 0;
       let pointerStartY = 0;
@@ -568,7 +477,6 @@
       const gapInput = document.getElementById("gapInput");
       const boardBgInput = document.getElementById("boardBgInput");
       const transparentBoardCheck = document.getElementById("transparentBoardCheck");
-      const transparentEmptyCellsCheck = document.getElementById("transparentEmptyCellsCheck");
 
       const btnMerge = document.getElementById("btnMerge");
       const btnUnmerge = document.getElementById("btnUnmerge");
@@ -582,19 +490,17 @@
 
       const imgOpacitySlider = document.getElementById("imgOpacitySlider");
       const imgOpacityNum = document.getElementById("imgOpacityNum");
-      const fitModeSelect = document.getElementById("fitModeSelect");
       const imgScaleSlider = document.getElementById("imgScaleSlider");
       const imgScaleNum = document.getElementById("imgScaleNum");
-      const imgPosX = document.getElementById("imgPosX");
-      const imgPosY = document.getElementById("imgPosY");
 
       const exportMime = document.getElementById("exportMime");
       const btnExportImage = document.getElementById("btnExportImage");
       const btnResetGrid = document.getElementById("btnResetGrid");
 
-      const gridDimBadge = document.getElementById("gridDimBadge");
-      const transBadge = document.getElementById("transBadge");
-      const gridBoard = document.getElementById("gridBoard");
+      const outSizeBadge = document.getElementById("outSizeBadge");
+      const layoutBadge = document.getElementById("layoutBadge");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const ctx = previewCanvas.getContext("2d");
       const toastEl = document.getElementById("toast");
 
       function showToast(msg) {
@@ -624,14 +530,11 @@
               imgSrc: null,
               imgElement: null,
               opacity: 1,
-              fitMode: "cover",
-              scale: 1,
-              posX: 0,
-              posY: 0
+              scale: 1
             });
           }
         }
-        renderGrid();
+        renderCanvas();
       }
 
       function getSelectedBlocks() {
@@ -679,16 +582,13 @@
           imgSrc: firstWithImg ? firstWithImg.imgSrc : null,
           imgElement: firstWithImg ? firstWithImg.imgElement : null,
           opacity: firstWithImg ? firstWithImg.opacity : 1,
-          fitMode: firstWithImg ? firstWithImg.fitMode : "cover",
-          scale: firstWithImg ? firstWithImg.scale : 1,
-          posX: firstWithImg ? firstWithImg.posX : 0,
-          posY: firstWithImg ? firstWithImg.posY : 0
+          scale: firstWithImg ? firstWithImg.scale : 1
         };
 
         blocks = blocks.filter((b) => !selectedIds.has(b.id));
         blocks.push(merged);
         selectedIds = new Set([merged.id]);
-        renderGrid();
+        renderCanvas();
         showToast(`${merged.rowSpan}行 × ${merged.colSpan}列 の枠に結合しました`);
       }
 
@@ -711,10 +611,7 @@
                 imgSrc: null,
                 imgElement: null,
                 opacity: 1,
-                fitMode: "cover",
-                scale: 1,
-                posX: 0,
-                posY: 0
+                scale: 1
               };
               blocks.push(cell);
               nextSel.add(cell.id);
@@ -722,7 +619,7 @@
           }
         }
         selectedIds = nextSel;
-        renderGrid();
+        renderCanvas();
         showToast("結合を解除しました");
       }
 
@@ -736,10 +633,8 @@
             block.imgElement = img;
             block.opacity = 1;
             block.scale = 1;
-            block.posX = 0;
-            block.posY = 0;
-            renderGrid();
-            showToast(`画像をくっつけました (${img.naturalWidth}×${img.naturalHeight}px)`);
+            renderCanvas();
+            showToast(`画像 (${img.naturalWidth}×${img.naturalHeight}px) を配置しました`);
           };
           img.src = e.target.result;
         };
@@ -759,23 +654,184 @@
         btnCellClearImg.disabled = !hasImg;
         imgOpacitySlider.disabled = !hasImg;
         imgOpacityNum.disabled = !hasImg;
-        fitModeSelect.disabled = !hasImg;
         imgScaleSlider.disabled = !hasImg;
         imgScaleNum.disabled = !hasImg;
-        imgPosX.disabled = !hasImg;
-        imgPosY.disabled = !hasImg;
 
         if (hasImg) {
           const lead = sel.find((b) => b.imgElement);
           const pct = Math.round(lead.opacity * 100);
           imgOpacitySlider.value = pct;
           imgOpacityNum.value = pct;
-          fitModeSelect.value = lead.fitMode;
-          imgScaleSlider.value = Math.min(3, Math.max(0.5, lead.scale));
+          imgScaleSlider.value = Math.min(3, Math.max(0.2, lead.scale));
           imgScaleNum.value = lead.scale;
-          imgPosX.value = lead.posX;
-          imgPosY.value = lead.posY;
         }
+      }
+
+      // 各列の幅・各行の高さを画像の実ピクセルサイズから算出
+      function computeExactPixelLayout() {
+        const defaultCellW = 500;
+        const defaultCellH = 900;
+
+        const colWidths = Array(colsCount).fill(defaultCellW);
+        const rowHeights = Array(rowsCount).fill(defaultCellH);
+
+        // 1×1ブロックの画像サイズがあればその列幅・行高に反映
+        blocks.forEach((b) => {
+          if (!b.imgElement) return;
+          const w = b.imgElement.naturalWidth;
+          const h = b.imgElement.naturalHeight;
+          if (b.colSpan === 1) {
+            colWidths[b.col - 1] = w;
+          }
+          if (b.rowSpan === 1) {
+            rowHeights[b.row - 1] = h;
+          }
+        });
+
+        // 結合ブロックが現在の列幅合計・行高合計より大きい場合は拡張
+        blocks.forEach((b) => {
+          if (!b.imgElement) return;
+          const w = b.imgElement.naturalWidth;
+          const h = b.imgElement.naturalHeight;
+
+          let sumW = 0;
+          for (let c = b.col - 1; c < b.col - 1 + b.colSpan; c++) sumW += colWidths[c];
+          if (w > sumW) {
+            const addEach = Math.ceil((w - sumW) / b.colSpan);
+            for (let c = b.col - 1; c < b.col - 1 + b.colSpan; c++) colWidths[c] += addEach;
+          }
+
+          let sumH = 0;
+          for (let r = b.row - 1; r < b.row - 1 + b.rowSpan; r++) sumH += rowHeights[r];
+          if (h > sumH) {
+            const addEach = Math.ceil((h - sumH) / b.rowSpan);
+            for (let r = b.row - 1; r < b.row - 1 + b.rowSpan; r++) rowHeights[r] += addEach;
+          }
+        });
+
+        const colX = [];
+        let curX = 0;
+        for (let c = 0; c < colsCount; c++) {
+          colX.push(curX);
+          curX += colWidths[c] + gapPx;
+        }
+
+        const rowY = [];
+        let curY = 0;
+        for (let r = 0; r < rowsCount; r++) {
+          rowY.push(curY);
+          curY += rowHeights[r] + gapPx;
+        }
+
+        const totalW = Math.max(1, curX - gapPx);
+        const totalH = Math.max(1, curY - gapPx);
+
+        const blockRects = blocks.map((b) => {
+          const x = colX[b.col - 1];
+          const y = rowY[b.row - 1];
+          let w = 0;
+          for (let c = b.col - 1; c < b.col - 1 + b.colSpan; c++) {
+            w += colWidths[c];
+          }
+          w += (b.colSpan - 1) * gapPx;
+
+          let h = 0;
+          for (let r = b.row - 1; r < b.row - 1 + b.rowSpan; r++) {
+            h += rowHeights[r];
+          }
+          h += (b.rowSpan - 1) * gapPx;
+
+          return { block: b, x, y, w, h };
+        });
+
+        return { totalW, totalH, colWidths, rowHeights, colX, rowY, blockRects };
+      }
+
+      // キャンバス描画（プレビュー＆保存共通）
+      function drawSceneToContext(targetCtx, layout, forExport) {
+        const { totalW, totalH, blockRects } = layout;
+        const mime = exportMime.value;
+        const isTransparent = transparentBoard && (!forExport || mime !== "image/jpeg");
+
+        targetCtx.clearRect(0, 0, totalW, totalH);
+        if (!isTransparent) {
+          targetCtx.fillStyle = boardBg;
+          targetCtx.fillRect(0, 0, totalW, totalH);
+        }
+
+        blockRects.forEach(({ block, x, y, w, h }) => {
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.rect(x, y, w, h);
+          targetCtx.clip();
+
+          if (block.imgElement) {
+            targetCtx.globalAlpha = Math.max(0, Math.min(1, block.opacity));
+            const img = block.imgElement;
+            const drawW = img.naturalWidth * block.scale;
+            const drawH = img.naturalHeight * block.scale;
+            const offsetX = x + (w - drawW) / 2;
+            const offsetY = y + (h - drawH) / 2;
+            targetCtx.drawImage(img, offsetX, offsetY, drawW, drawH);
+          } else if (!forExport) {
+            // プレビュー時のみ未配置マスのガイド枠線・番号を表示
+            targetCtx.fillStyle = "rgba(99, 102, 241, 0.08)";
+            targetCtx.fillRect(x, y, w, h);
+            targetCtx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+            targetCtx.lineWidth = 2;
+            targetCtx.strokeRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+
+            targetCtx.fillStyle = "#cbd5e1";
+            targetCtx.font = "bold 20px sans-serif";
+            targetCtx.textAlign = "center";
+            targetCtx.textBaseline = "middle";
+            targetCtx.fillText(`R${block.row}C${block.col} (${Math.round(w)}×${Math.round(h)})`, x + w / 2, y + h / 2);
+          }
+
+          // プレビュー時の選択ハイライト枠
+          if (!forExport && selectedIds.has(block.id)) {
+            targetCtx.strokeStyle = "#38bdf8";
+            targetCtx.lineWidth = 5;
+            targetCtx.strokeRect(x + 2.5, y + 2.5, Math.max(0, w - 5), Math.max(0, h - 5));
+          }
+
+          targetCtx.restore();
+        });
+      }
+
+      function renderCanvas() {
+        const layout = computeExactPixelLayout();
+        currentLayout = layout;
+
+        previewCanvas.width = layout.totalW;
+        previewCanvas.height = layout.totalH;
+
+        outSizeBadge.textContent = `${layout.totalW} × ${layout.totalH} px`;
+        layoutBadge.textContent = `${rowsCount}行 × ${colsCount}列`;
+
+        drawSceneToContext(ctx, layout, false);
+        syncControls();
+      }
+
+      // キャンバス座標への変換
+      function getCanvasPoint(clientX, clientY) {
+        const rect = previewCanvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+        const scaleX = previewCanvas.width / rect.width;
+        const scaleY = previewCanvas.height / rect.height;
+        return {
+          x: (clientX - rect.left) * scaleX,
+          y: (clientY - rect.top) * scaleY
+        };
+      }
+
+      function findBlockAtPoint(px, py) {
+        for (const item of currentLayout.blockRects) {
+          if (px >= item.x && px <= item.x + item.w && py >= item.y && py <= item.y + item.h) {
+            return item.block;
+          }
+        }
+        return null;
       }
 
       function selectRangeBetween(startB, endB) {
@@ -795,107 +851,47 @@
         selectedIds = nextSel;
       }
 
-      function renderGrid() {
-        gridDimBadge.textContent = `${rowsCount}行 × ${colsCount}列`;
-        transBadge.textContent = transparentBoard ? "背景透過 ON" : "背景透過 OFF";
+      previewCanvas.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+        const pt = getCanvasPoint(e.clientX, e.clientY);
+        const hit = findBlockAtPoint(pt.x, pt.y);
+        pointerDownBlock = hit;
+        pointerStartX = e.clientX;
+        pointerStartY = e.clientY;
+        isRangeDragging = false;
+      });
 
-        gridBoard.style.gridTemplateColumns = `repeat(${colsCount}, minmax(0, 1fr))`;
-        gridBoard.style.gridTemplateRows = `repeat(${rowsCount}, minmax(120px, 1fr))`;
-        gridBoard.style.gap = `${gapPx}px`;
-        gridBoard.style.padding = `${gapPx}px`;
-        gridBoard.style.backgroundColor = transparentBoard ? "transparent" : boardBg;
-
-        gridBoard.innerHTML = "";
-
-        const sorted = [...blocks].sort((a, b) => (a.row - b.row) || (a.col - b.col));
-
-        sorted.forEach((block) => {
-          const el = document.createElement("div");
-          el.className = `grid-cell${selectedIds.has(block.id) ? " selected" : ""}`;
-          el.style.gridRow = `${block.row} / span ${block.rowSpan}`;
-          el.style.gridColumn = `${block.col} / span ${block.colSpan}`;
-
-          if (block.imgSrc) {
-            el.style.backgroundColor = "transparent";
-            const imgEl = document.createElement("img");
-            imgEl.className = "cell-img-preview";
-            imgEl.src = block.imgSrc;
-            imgEl.style.opacity = String(block.opacity);
-            imgEl.style.objectFit = block.fitMode;
-            imgEl.style.objectPosition = `${50 + block.posX * 0.5}% ${50 + block.posY * 0.5}%`;
-            imgEl.style.transform = `scale(${block.scale})`;
-            el.appendChild(imgEl);
-          } else {
-            el.style.backgroundColor = transparentEmptyCells ? "transparent" : "rgba(255, 255, 255, 0.04)";
-            const ph = document.createElement("div");
-            ph.className = "cell-placeholder";
-            ph.innerHTML = `<strong>＋ 枠を選択</strong>D&Dで画像配置`;
-            el.appendChild(ph);
+      previewCanvas.addEventListener("pointermove", (e) => {
+        if (!pointerDownBlock) return;
+        const dist = Math.hypot(e.clientX - pointerStartX, e.clientY - pointerStartY);
+        if (dist >= 6 || isRangeDragging) {
+          isRangeDragging = true;
+          const pt = getCanvasPoint(e.clientX, e.clientY);
+          const hit = findBlockAtPoint(pt.x, pt.y);
+          if (hit) {
+            selectRangeBetween(pointerDownBlock, hit);
+            renderCanvas();
           }
+        }
+      });
 
-          const badge = document.createElement("span");
-          badge.className = "cell-badge";
-          badge.textContent = `${block.rowSpan}×${block.colSpan}${block.imgSrc ? ` (${Math.round(block.opacity * 100)}%)` : ""}`;
-          el.appendChild(badge);
+      previewCanvas.addEventListener("click", (e) => {
+        if (isRangeDragging) {
+          isRangeDragging = false;
+          return;
+        }
+        const pt = getCanvasPoint(e.clientX, e.clientY);
+        const hit = findBlockAtPoint(pt.x, pt.y);
+        if (!hit) return;
 
-          // ポインター押下（クリック/タップ開始）
-          el.addEventListener("pointerdown", (e) => {
-            if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-            pointerDownBlock = block;
-            pointerStartX = e.clientX;
-            pointerStartY = e.clientY;
-            isRangeDragging = false;
-          });
-
-          // ドラッグ中の範囲更新
-          el.addEventListener("pointerenter", (e) => {
-            if (!pointerDownBlock) return;
-            const dist = Math.hypot(e.clientX - pointerStartX, e.clientY - pointerStartY);
-            if (dist >= 6 || isRangeDragging) {
-              isRangeDragging = true;
-              selectRangeBetween(pointerDownBlock, block);
-              renderGrid();
-            }
-          });
-
-          // クリック/タップ完了時の選択処理
-          el.addEventListener("click", (e) => {
-            if (isRangeDragging) {
-              isRangeDragging = false;
-              return;
-            }
-            if (e.ctrlKey || e.metaKey) {
-              if (selectedIds.has(block.id)) selectedIds.delete(block.id);
-              else selectedIds.add(block.id);
-            } else {
-              selectedIds = new Set([block.id]);
-            }
-            renderGrid();
-          });
-
-          // マスへの直接ドラッグ＆ドロップ
-          el.addEventListener("dragover", (e) => {
-            e.preventDefault();
-            el.classList.add("file-hover");
-          });
-          el.addEventListener("dragleave", () => {
-            el.classList.remove("file-hover");
-          });
-          el.addEventListener("drop", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            el.classList.remove("file-hover");
-            if (e.dataTransfer && e.dataTransfer.files[0]) {
-              selectedIds = new Set([block.id]);
-              attachImageToBlock(block, e.dataTransfer.files[0]);
-            }
-          });
-
-          gridBoard.appendChild(el);
-        });
-
-        syncControls();
-      }
+        if (e.ctrlKey || e.metaKey) {
+          if (selectedIds.has(hit.id)) selectedIds.delete(hit.id);
+          else selectedIds.add(hit.id);
+        } else {
+          selectedIds = new Set([hit.id]);
+        }
+        renderCanvas();
+      });
 
       window.addEventListener("pointerup", () => {
         pointerDownBlock = null;
@@ -904,88 +900,43 @@
         }, 0);
       });
 
-      function exportCombinedImage() {
-        const boardRect = gridBoard.getBoundingClientRect();
-        const scaleFactor = Math.max(1, 1600 / Math.max(600, boardRect.width));
-        const outW = Math.round(boardRect.width * scaleFactor);
-        const outH = Math.round(boardRect.height * scaleFactor);
+      // キャンバスへのドラッグ＆ドロップ
+      previewCanvas.addEventListener("dragover", (e) => e.preventDefault());
+      previewCanvas.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
+        if (files.length === 0) return;
 
-        const canvas = document.createElement("canvas");
-        canvas.width = outW;
-        canvas.height = outH;
-        const ctx = canvas.getContext("2d");
+        const pt = getCanvasPoint(e.clientX, e.clientY);
+        const hit = findBlockAtPoint(pt.x, pt.y);
+        if (hit) {
+          selectedIds = new Set([hit.id]);
+          attachImageToBlock(hit, files[0]);
+        }
+      });
+
+      function exportCombinedImage() {
+        const layout = computeExactPixelLayout();
+        const exportCanvas = document.createElement("canvas");
+        exportCanvas.width = layout.totalW;
+        exportCanvas.height = layout.totalH;
+        const exportCtx = exportCanvas.getContext("2d");
+
+        drawSceneToContext(exportCtx, layout, true);
 
         const mime = exportMime.value;
-        const isTransparentOutput = transparentBoard && mime !== "image/jpeg";
-
-        if (!isTransparentOutput) {
-          ctx.fillStyle = boardBg;
-          ctx.fillRect(0, 0, outW, outH);
-        } else {
-          ctx.clearRect(0, 0, outW, outH);
-        }
-
-        const scaledGap = gapPx * scaleFactor;
-        const innerW = outW - scaledGap * (colsCount + 1);
-        const innerH = outH - scaledGap * (rowsCount + 1);
-        const cellW = innerW / colsCount;
-        const cellH = innerH / rowsCount;
-
-        const sorted = [...blocks].sort((a, b) => (a.row - b.row) || (a.col - b.col));
-
-        sorted.forEach((block) => {
-          if (!block.imgElement) return;
-
-          const x = scaledGap + (block.col - 1) * (cellW + scaledGap);
-          const y = scaledGap + (block.row - 1) * (cellH + scaledGap);
-          const w = block.colSpan * cellW + (block.colSpan - 1) * scaledGap;
-          const h = block.rowSpan * cellH + (block.rowSpan - 1) * scaledGap;
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(x, y, w, h);
-          ctx.clip();
-          ctx.globalAlpha = Math.max(0, Math.min(1, block.opacity));
-
-          const img = block.imgElement;
-          const natW = img.naturalWidth;
-          const natH = img.naturalHeight;
-
-          let drawW = w;
-          let drawH = h;
-
-          if (block.fitMode === "cover") {
-            const ratio = Math.max(w / natW, h / natH);
-            drawW = natW * ratio;
-            drawH = natH * ratio;
-          } else if (block.fitMode === "contain") {
-            const ratio = Math.min(w / natW, h / natH);
-            drawW = natW * ratio;
-            drawH = natH * ratio;
-          }
-
-          drawW *= block.scale;
-          drawH *= block.scale;
-
-          const offsetPxX = (w - drawW) * (0.5 + block.posX * 0.005);
-          const offsetPxY = (h - drawH) * (0.5 + block.posY * 0.005);
-
-          ctx.drawImage(img, x + offsetPxX, y + offsetPxY, drawW, drawH);
-          ctx.restore();
-        });
-
         const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
 
-        canvas.toBlob(
+        exportCanvas.toBlob(
           (blob) => {
             if (!blob) return;
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `grid_transparent_${rowsCount}x${colsCount}.${ext}`;
+            a.download = `stitched_${layout.totalW}x${layout.totalH}.${ext}`;
             a.click();
             URL.revokeObjectURL(url);
-            showToast("透過画像を保存しました！");
+            showToast(`${layout.totalW}×${layout.totalH}px の画像を保存しました！`);
           },
           mime,
           0.95
@@ -1001,20 +952,16 @@
         colsInput.value = colsCount;
       });
       gapInput.addEventListener("input", (e) => {
-        gapPx = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
-        renderGrid();
+        gapPx = Math.max(0, Math.min(500, parseInt(e.target.value, 10) || 0));
+        renderCanvas();
       });
       boardBgInput.addEventListener("input", (e) => {
         boardBg = e.target.value;
-        renderGrid();
+        renderCanvas();
       });
       transparentBoardCheck.addEventListener("change", (e) => {
         transparentBoard = e.target.checked;
-        renderGrid();
-      });
-      transparentEmptyCellsCheck.addEventListener("change", (e) => {
-        transparentEmptyCells = e.target.checked;
-        renderGrid();
+        renderCanvas();
       });
 
       btnMerge.addEventListener("click", mergeSelected);
@@ -1052,7 +999,7 @@
           b.imgSrc = null;
           b.imgElement = null;
         });
-        renderGrid();
+        renderCanvas();
       });
 
       function applyOpacityPct(pct) {
@@ -1061,7 +1008,7 @@
         getSelectedBlocks().forEach((b) => {
           if (b.imgElement) b.opacity = clamped / 100;
         });
-        renderGrid();
+        renderCanvas();
       }
       imgOpacitySlider.addEventListener("input", (e) => {
         imgOpacityNum.value = e.target.value;
@@ -1072,42 +1019,20 @@
         applyOpacityPct(e.target.value);
       });
 
-      fitModeSelect.addEventListener("change", (e) => {
-        getSelectedBlocks().forEach((b) => {
-          if (b.imgElement) b.fitMode = e.target.value;
-        });
-        renderGrid();
-      });
-
       function applyScale(val) {
-        const num = Math.max(0.2, Math.min(5, parseFloat(val) || 1));
+        const num = Math.max(0.1, Math.min(5, parseFloat(val) || 1));
         getSelectedBlocks().forEach((b) => {
           if (b.imgElement) b.scale = num;
         });
-        renderGrid();
+        renderCanvas();
       }
       imgScaleSlider.addEventListener("input", (e) => {
         imgScaleNum.value = e.target.value;
         applyScale(e.target.value);
       });
       imgScaleNum.addEventListener("input", (e) => {
-        imgScaleSlider.value = Math.min(3, Math.max(0.5, parseFloat(e.target.value) || 1));
+        imgScaleSlider.value = Math.min(3, Math.max(0.2, parseFloat(e.target.value) || 1));
         applyScale(e.target.value);
-      });
-
-      imgPosX.addEventListener("input", (e) => {
-        const v = Math.max(-100, Math.min(100, parseFloat(e.target.value) || 0));
-        getSelectedBlocks().forEach((b) => {
-          if (b.imgElement) b.posX = v;
-        });
-        renderGrid();
-      });
-      imgPosY.addEventListener("input", (e) => {
-        const v = Math.max(-100, Math.min(100, parseFloat(e.target.value) || 0));
-        getSelectedBlocks().forEach((b) => {
-          if (b.imgElement) b.posY = v;
-        });
-        renderGrid();
       });
 
       btnExportImage.addEventListener("click", exportCombinedImage);
@@ -1116,7 +1041,7 @@
         showToast("グリッドを初期化しました");
       });
 
-      initGrid(2, 2);
+      initGrid(1, 2);
     })();
   </script>
 </body>
