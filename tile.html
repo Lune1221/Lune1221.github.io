@@ -3,21 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MultiTrack Audio Mixer — 音声重ね合わせスタジオ</title>
+  <title>Image Tiler Studio — 縦横比指定・画像敷き詰めジェネレーター</title>
   <style>
     :root {
       --bg-primary: #0f1117;
       --bg-secondary: #161922;
       --bg-panel: #1c202c;
-      --bg-track: #232838;
+      --bg-input: #0d1017;
       --border-color: #2e3448;
       --text-primary: #f1f5f9;
       --text-secondary: #94a3b8;
       --accent: #6366f1;
       --accent-hover: #4f46e5;
-      --danger: #ef4444;
       --success: #10b981;
-      --warning: #f59e0b;
     }
 
     * {
@@ -33,14 +31,13 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      user-select: none;
     }
 
     body.dragging-over::after {
-      content: "ここに音声ファイルをドロップしてトラックを追加";
+      content: "ここに画像をドロップして読み込み";
       position: fixed;
       inset: 12px;
-      background: rgba(99, 102, 241, 0.18);
+      background: rgba(99, 102, 241, 0.2);
       border: 3px dashed #818cf8;
       border-radius: 16px;
       display: flex;
@@ -48,14 +45,14 @@
       justify-content: center;
       font-size: 1.4rem;
       font-weight: 700;
-      color: #ffffff;
+      color: #fff;
       z-index: 9999;
       pointer-events: none;
       backdrop-filter: blur(4px);
     }
 
     header {
-      background-color: var(--bg-secondary);
+      background: var(--bg-secondary);
       border-bottom: 1px solid var(--border-color);
       padding: 12px 20px;
       display: flex;
@@ -74,7 +71,6 @@
     .brand h1 {
       font-size: 1.15rem;
       font-weight: 700;
-      letter-spacing: 0.02em;
     }
 
     .brand span {
@@ -86,27 +82,26 @@
       border: 1px solid rgba(99, 102, 241, 0.4);
     }
 
-    .transport-bar {
+    .header-actions {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     button {
       cursor: pointer;
-      border: none;
+      border: 1px solid var(--border-color);
+      background: #232838;
+      color: var(--text-primary);
       border-radius: 8px;
       padding: 8px 14px;
-      font-size: 0.875rem;
+      font-size: 0.85rem;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
       gap: 6px;
       transition: all 0.15s ease;
-      color: var(--text-primary);
-      background: var(--bg-track);
-      border: 1px solid var(--border-color);
     }
 
     button:hover:not(:disabled) {
@@ -133,385 +128,232 @@
       color: #052e16;
     }
 
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.18);
-      border-color: rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: calc(100vh - 57px);
     }
 
-    .btn-record.recording {
-      background: var(--danger);
-      color: #fff;
-      animation: pulse 1.2s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
-    }
-
-    .time-display {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      background: #090b10;
-      border: 1px solid var(--border-color);
-      padding: 7px 14px;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      color: #38bdf8;
-      min-width: 155px;
-      text-align: center;
-    }
-
-    .toolbar-sub {
-      background: var(--bg-panel);
-      border-bottom: 1px solid var(--border-color);
-      padding: 8px 20px;
+    .sidebar {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      padding: 16px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .panel-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      font-size: 0.82rem;
     }
 
-    .control-group {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
+    .drop-area {
+      border: 2px dashed var(--border-color);
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      background: rgba(15, 17, 23, 0.5);
     }
 
-    .control-group label {
+    .drop-area:hover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.1);
+    }
+
+    .drop-area p {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+
+    .drop-area small {
+      font-size: 0.74rem;
       color: var(--text-secondary);
-      display: flex;
-      align-items: center;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
     }
 
+    .preset-btn {
+      padding: 6px 4px;
+      font-size: 0.76rem;
+      justify-content: center;
+      background: var(--bg-input);
+    }
+
+    .preset-btn.active {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: var(--accent);
+      color: #c7d2fe;
+    }
+
+    .row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    input[type="number"], select {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      width: 100%;
+    }
+
+    input[type="number"]:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .num-inline {
+      width: 68px !important;
+      padding: 2px 5px !important;
+      text-align: right;
+      font-size: 0.75rem !important;
+    }
+
     input[type="range"] {
+      width: 100%;
       accent-color: var(--accent);
       cursor: pointer;
     }
 
-    /* 数値入力ボックス共通スタイル */
-    input[type="number"] {
-      background: #0d1017;
+    input[type="color"] {
+      width: 34px;
+      height: 28px;
       border: 1px solid var(--border-color);
-      color: var(--text-primary);
-      border-radius: 5px;
-      padding: 2px 5px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.75rem;
-      text-align: right;
-      user-select: text;
-      transition: border-color 0.15s ease;
-    }
-
-    input[type="number"]:focus {
-      outline: none;
-      border-color: var(--accent);
-      background: #131824;
-    }
-
-    .num-input-sm {
-      width: 58px;
-    }
-
-    .num-input-xs {
-      width: 54px;
-      padding: 1px 4px;
-      font-size: 0.72rem;
-    }
-
-    .unit-label {
-      color: var(--text-secondary);
-      font-size: 0.7rem;
-      margin-left: 1px;
-    }
-
-    .main-container {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 16px 20px;
-      gap: 14px;
-      max-width: 1600px;
-      width: 100%;
-      margin: 0 auto;
-    }
-
-    .drop-zone {
-      border: 2px dashed var(--border-color);
-      background: rgba(28, 32, 44, 0.6);
-      border-radius: 12px;
-      padding: 18px;
-      text-align: center;
-      transition: all 0.2s ease;
+      border-radius: 6px;
+      background: none;
       cursor: pointer;
     }
 
-    .drop-zone:hover, .drop-zone.active {
-      border-color: var(--accent);
-      background: rgba(99, 102, 241, 0.12);
-    }
-
-    .drop-zone p {
-      font-size: 0.95rem;
-      margin-bottom: 4px;
-    }
-
-    .drop-zone small {
-      color: var(--text-secondary);
-      font-size: 0.8rem;
-    }
-
-    /* タイムライン全体 */
-    .studio-workspace {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .ruler-row {
-      display: flex;
-      border-bottom: 1px solid var(--border-color);
-      background: #12151e;
-      height: 30px;
-    }
-
-    .ruler-sidebar-spacer {
-      width: 320px;
-      min-width: 320px;
-      border-right: 1px solid var(--border-color);
+    .color-row {
       display: flex;
       align-items: center;
-      padding: 0 12px;
-      font-size: 0.75rem;
-      color: var(--text-secondary);
       justify-content: space-between;
-    }
-
-    .timeline-scroll-area {
-      flex: 1;
-      overflow-x: auto;
-      position: relative;
-    }
-
-    #rulerCanvas {
-      display: block;
-      height: 30px;
-      cursor: pointer;
-    }
-
-    .tracks-container {
-      display: flex;
-      flex-direction: column;
-      position: relative;
-    }
-
-    .empty-state {
-      padding: 48px 20px;
-      text-align: center;
-      color: var(--text-secondary);
-      font-size: 0.9rem;
-    }
-
-    .track-row {
-      display: flex;
-      border-bottom: 1px solid var(--border-color);
-      min-height: 132px;
-      background: var(--bg-panel);
-    }
-
-    .track-row:last-child {
-      border-bottom: none;
-    }
-
-    .track-controls {
-      width: 320px;
-      min-width: 320px;
-      padding: 10px 12px;
-      border-right: 1px solid var(--border-color);
-      background: var(--bg-secondary);
-      display: flex;
-      flex-direction: column;
       gap: 8px;
     }
 
-    .track-header {
+    .checkbox-label {
       display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    /* 右側プレビューエリア */
+    .preview-pane {
+      display: flex;
+      flex-direction: column;
+      background: #0b0d12;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preview-info-bar {
+      background: rgba(22, 25, 34, 0.9);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-    }
-
-    .track-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      overflow: hidden;
-    }
-
-    .track-color-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .track-name {
-      font-size: 0.85rem;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .track-actions {
-      display: flex;
-      gap: 4px;
-      flex-shrink: 0;
-    }
-
-    .btn-mini {
-      padding: 3px 7px;
-      font-size: 0.72rem;
-      border-radius: 5px;
-    }
-
-    .btn-mini.active-mute {
-      background: var(--danger);
-      border-color: var(--danger);
-      color: #fff;
-    }
-
-    .btn-mini.active-solo {
-      background: var(--warning);
-      border-color: var(--warning);
-      color: #000;
-    }
-
-    .track-sliders {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px 10px;
-      font-size: 0.73rem;
+      gap: 10px;
+      font-size: 0.78rem;
       color: var(--text-secondary);
     }
 
-    .slider-item {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+    .badge-info {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #38bdf8;
     }
 
-    .slider-label-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .num-wrap {
-      display: inline-flex;
-      align-items: center;
-    }
-
-    .slider-item input[type="range"] {
-      width: 100%;
-      height: 4px;
-    }
-
-    .track-lane-wrapper {
+    .canvas-stage {
       flex: 1;
-      overflow-x: auto;
-      position: relative;
-      background-image: linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px);
-      background-size: 50px 100%;
-    }
-
-    .track-lane {
-      position: relative;
-      height: 100%;
-      min-height: 132px;
-    }
-
-    .audio-clip {
-      position: absolute;
-      top: 10px;
-      bottom: 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      overflow: hidden;
-      cursor: grab;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow: auto;
+      /* 透過確認用の市松背景 */
+      background-image:
+        linear-gradient(45deg, #161922 25%, transparent 25%),
+        linear-gradient(-45deg, #161922 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #161922 75%),
+        linear-gradient(-45deg, transparent 75%, #161922 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
     }
 
-    .audio-clip:active {
-      cursor: grabbing;
+    #previewCanvas {
+      max-width: 100%;
+      max-height: calc(100vh - 140px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: transparent;
     }
 
-    .clip-label {
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      background: rgba(0, 0, 0, 0.38);
-      color: #fff;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      pointer-events: none;
+    .placeholder-box {
+      text-align: center;
+      color: var(--text-secondary);
+      padding: 40px;
+      border: 2px dashed var(--border-color);
+      border-radius: 14px;
+      background: rgba(22, 25, 34, 0.85);
     }
 
-    .clip-canvas {
-      width: 100%;
-      flex: 1;
-      display: block;
-      pointer-events: none;
-    }
-
-    .playhead-line {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      background: #f43f5e;
-      pointer-events: none;
-      z-index: 20;
-      box-shadow: 0 0 8px rgba(244, 63, 94, 0.8);
-    }
-
-    .status-toast {
-      position: fixed;
-      bottom: 18px;
-      right: 18px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #f8fafc;
-      padding: 10px 16px;
-      border-radius: 10px;
-      font-size: 0.85rem;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-      z-index: 1000;
-      opacity: 0;
-      transform: translateY(10px);
-      transition: all 0.25s ease;
-      pointer-events: none;
-    }
-
-    .status-toast.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    @media (max-width: 768px) {
-      .ruler-sidebar-spacer, .track-controls {
-        width: 250px;
-        min-width: 250px;
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+      }
+      #previewCanvas {
+        max-height: 60vh;
       }
     }
   </style>
@@ -520,965 +362,430 @@
 
   <header>
     <div class="brand">
-      <h1>MultiTrack Audio Mixer</h1>
-      <span>ブラウザ完結・数値精密調整</span>
+      <h1>Image Tiler Studio</h1>
+      <span>縦横比指定・画像敷き詰め</span>
     </div>
 
-    <div class="transport-bar">
-      <button id="btnAddFiles" class="btn-primary">＋ 音声を追加</button>
-      <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" multiple hidden />
+    <div class="header-actions">
+      <button id="btnSelectImage" class="btn-primary">＋ 画像を選択</button>
+      <input type="file" id="fileInput" accept="image/*" hidden />
 
-      <button id="btnRecord" class="btn-record">● マイク録音</button>
-      <button id="btnPlayPause">▶ 再生</button>
-      <button id="btnStop">■ 停止</button>
+      <select id="exportFormat" style="width: auto;">
+        <option value="image/png">PNG形式</option>
+        <option value="image/jpeg">JPEG形式</option>
+        <option value="image/webp">WebP形式</option>
+      </select>
 
-      <div class="time-display" id="timeDisplay">00:00.00 / 00:00.00</div>
-
-      <button id="btnExportWav" class="btn-success" disabled>⬇ WAV書き出し</button>
+      <button id="btnDownload" class="btn-success" disabled>⬇ 画像を保存</button>
     </div>
   </header>
 
-  <div class="toolbar-sub">
-    <div class="control-group">
-      <label>
-        マスター音量:
-        <input type="range" id="masterVolume" min="0" max="2" step="0.01" value="1" />
-        <span class="num-wrap">
-          <input type="number" id="masterVolumeNum" class="num-input-sm" min="0" max="300" step="1" value="100" />
-          <span class="unit-label">%</span>
-        </span>
-      </label>
-
-      <label>
-        再生位置(秒):
-        <input type="number" id="seekTimeNum" class="num-input-sm" min="0" step="0.01" value="0.00" />
-      </label>
-
-      <label>
-        タイムライン拡大:
-        <input type="range" id="zoomSlider" min="10" max="300" step="5" value="60" />
-        <span class="num-wrap">
-          <input type="number" id="zoomNum" class="num-input-sm" min="10" max="500" step="1" value="60" />
-          <span class="unit-label">px/s</span>
-        </span>
-      </label>
-
-      <label>
-        <input type="checkbox" id="loopCheckbox" /> ループ再生
-      </label>
-    </div>
-
-    <div class="control-group">
-      <button id="btnClearAll" class="btn-danger btn-mini">全トラック削除</button>
-    </div>
-  </div>
-
-  <div class="main-container">
-    <div class="drop-zone" id="dropZone">
-      <p><strong>ここに複数の音声ファイルをドラッグ＆ドロップ</strong>（またはクリックして選択）</p>
-      <small>対応形式: MP3 / WAV / OGG / M4A / FLAC / WebM — 数値ボックスで0.001秒単位のタイミング指定や音量・速度調整が可能です</small>
-    </div>
-
-    <div class="studio-workspace">
-      <div class="ruler-row">
-        <div class="ruler-sidebar-spacer">
-          <span>トラック一覧</span>
-          <span id="trackCountLabel">0 トラック</span>
+  <div class="workspace">
+    <aside class="sidebar">
+      <!-- 1. 画像読み込み -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>1. 敷き詰める画像</span>
+          <span id="sourceInfo" style="font-weight:400; color:#94a3b8;">未選択</span>
         </div>
-        <div class="timeline-scroll-area" id="rulerScroll">
-          <canvas id="rulerCanvas"></canvas>
+        <div class="drop-area" id="dropArea">
+          <p>クリックまたはドラッグ＆ドロップ</p>
+          <small>PNG / JPEG / WebP / GIF / SVG 対応</small>
         </div>
       </div>
 
-      <div class="tracks-container" id="tracksContainer">
-        <div class="empty-state" id="emptyState">
-          まだ音声が読み込まれていません。上のエリアに音声ファイルをドロップするか「＋ 音声を追加」を押してください。
+      <!-- 2. 出力キャンバスの縦横比 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>2. 出力の縦横比（アスペクト比）</span>
+        </div>
+
+        <div class="preset-grid" id="ratioPresets">
+          <button class="preset-btn active" data-rw="16" data-rh="9">16 : 9 (横長)</button>
+          <button class="preset-btn" data-rw="9" data-rh="16">9 : 16 (縦長)</button>
+          <button class="preset-btn" data-rw="1" data-rh="1">1 : 1 (正方形)</button>
+          <button class="preset-btn" data-rw="4" data-rh="3">4 : 3</button>
+          <button class="preset-btn" data-rw="3" data-rh="4">3 : 4</button>
+          <button class="preset-btn" data-rw="21" data-rh="9">21 : 9</button>
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>横の比 (W)</span>
+            <input type="number" id="ratioW" min="1" max="100" step="0.1" value="16" />
+          </div>
+          <div class="field">
+            <span>縦の比 (H)</span>
+            <input type="number" id="ratioH" min="1" max="100" step="0.1" value="9" />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>出力基準サイズ（長辺 px）</span>
+            <input type="number" id="baseSizeNum" class="num-inline" min="100" max="8192" step="10" value="1920" />
+          </div>
+          <input type="range" id="baseSizeSlider" min="320" max="4096" step="16" value="1920" />
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="status-toast" id="statusToast"></div>
+      <!-- 3. 敷き詰めパターン・サイズ -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>3. 敷き詰め配置・サイズ調整</span>
+        </div>
+
+        <div class="field">
+          <span>敷き詰めパターン</span>
+          <select id="patternMode">
+            <option value="grid">通常グリッド（整列）</option>
+            <option value="brick-x">レンガ配置（横ずらし）</option>
+            <option value="brick-y">レンガ配置（縦ずらし）</option>
+            <option value="mirror">市松反転（ミラー交互）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>1タイルの横幅 (px)</span>
+            <input type="number" id="tileWidthNum" class="num-inline" min="10" max="4000" step="1" value="240" />
+          </div>
+          <input type="range" id="tileWidthSlider" min="20" max="1000" step="2" value="240" />
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>横の間隔 (px)</span>
+            <input type="number" id="gapX" min="-500" max="1000" step="1" value="0" />
+          </div>
+          <div class="field">
+            <span>縦の間隔 (px)</span>
+            <input type="number" id="gapY" min="-500" max="1000" step="1" value="0" />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>タイル回転角度 (°)</span>
+            <input type="number" id="rotateNum" class="num-inline" min="-180" max="180" step="1" value="0" />
+          </div>
+          <input type="range" id="rotateSlider" min="-180" max="180" step="1" value="0" />
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>開始位置ずらし X (px)</span>
+            <input type="number" id="offsetX" min="-2000" max="2000" step="1" value="0" />
+          </div>
+          <div class="field">
+            <span>開始位置ずらし Y (px)</span>
+            <input type="number" id="offsetY" min="-2000" max="2000" step="1" value="0" />
+          </div>
+        </div>
+
+        <div class="color-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="transparentBg" /> 背景を透明にする (PNG)
+          </label>
+          <input type="color" id="bgColor" value="#0f1117" title="背景色" />
+        </div>
+      </div>
+    </aside>
+
+    <main class="preview-pane">
+      <div class="preview-info-bar">
+        <span>出力解像度: <strong class="badge-info" id="outputResLabel">1920 × 1080 px</strong></span>
+        <span>縦横比: <strong class="badge-info" id="ratioLabel">16 : 9</strong></span>
+      </div>
+
+      <div class="canvas-stage" id="canvasStage">
+        <div class="placeholder-box" id="placeholderBox">
+          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">画像を選択するとプレビューが表示されます</p>
+          <small>左のパネルから画像を選ぶか、画面に画像をドラッグ＆ドロップしてください</small>
+        </div>
+        <canvas id="previewCanvas" hidden></canvas>
+      </div>
+    </main>
+  </div>
 
   <script>
     (() => {
-      const TRACK_COLORS = [
-        "#6366f1", "#ec4899", "#10b981", "#f59e0b",
-        "#06b6d4", "#8b5cf6", "#f97316", "#14b8a6"
-      ];
-
-      let audioCtx = null;
-      let masterGainNode = null;
-      let tracks = [];
-      let nextTrackId = 1;
-
-      let pixelsPerSecond = 60;
-      let isPlaying = false;
-      let playStartContextTime = 0;
-      let pauseOffset = 0;
-      let activeSources = [];
-      let rafId = null;
-
-      let mediaRecorder = null;
-      let recordedChunks = [];
-      let isRecording = false;
+      let loadedImage = null;
+      let sourceFileName = "tiled_image";
 
       // DOM要素
       const fileInput = document.getElementById("fileInput");
-      const btnAddFiles = document.getElementById("btnAddFiles");
-      const dropZone = document.getElementById("dropZone");
-      const tracksContainer = document.getElementById("tracksContainer");
-      const emptyState = document.getElementById("emptyState");
-      const trackCountLabel = document.getElementById("trackCountLabel");
+      const btnSelectImage = document.getElementById("btnSelectImage");
+      const dropArea = document.getElementById("dropArea");
+      const btnDownload = document.getElementById("btnDownload");
+      const exportFormat = document.getElementById("exportFormat");
+      const sourceInfo = document.getElementById("sourceInfo");
 
-      const btnPlayPause = document.getElementById("btnPlayPause");
-      const btnStop = document.getElementById("btnStop");
-      const btnRecord = document.getElementById("btnRecord");
-      const btnExportWav = document.getElementById("btnExportWav");
-      const btnClearAll = document.getElementById("btnClearAll");
+      const ratioPresets = document.getElementById("ratioPresets");
+      const ratioWInput = document.getElementById("ratioW");
+      const ratioHInput = document.getElementById("ratioH");
+      const baseSizeSlider = document.getElementById("baseSizeSlider");
+      const baseSizeNum = document.getElementById("baseSizeNum");
 
-      const masterVolumeSlider = document.getElementById("masterVolume");
-      const masterVolumeNum = document.getElementById("masterVolumeNum");
-      const seekTimeNum = document.getElementById("seekTimeNum");
-      const zoomSlider = document.getElementById("zoomSlider");
-      const zoomNum = document.getElementById("zoomNum");
-      const loopCheckbox = document.getElementById("loopCheckbox");
+      const patternMode = document.getElementById("patternMode");
+      const tileWidthSlider = document.getElementById("tileWidthSlider");
+      const tileWidthNum = document.getElementById("tileWidthNum");
+      const gapXInput = document.getElementById("gapX");
+      const gapYInput = document.getElementById("gapY");
+      const rotateSlider = document.getElementById("rotateSlider");
+      const rotateNum = document.getElementById("rotateNum");
+      const offsetXInput = document.getElementById("offsetX");
+      const offsetYInput = document.getElementById("offsetY");
+      const transparentBg = document.getElementById("transparentBg");
+      const bgColorInput = document.getElementById("bgColor");
 
-      const timeDisplay = document.getElementById("timeDisplay");
-      const rulerScroll = document.getElementById("rulerScroll");
-      const rulerCanvas = document.getElementById("rulerCanvas");
-      const statusToast = document.getElementById("statusToast");
+      const outputResLabel = document.getElementById("outputResLabel");
+      const ratioLabel = document.getElementById("ratioLabel");
+      const placeholderBox = document.getElementById("placeholderBox");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const ctx = previewCanvas.getContext("2d");
 
-      function showToast(msg) {
-        statusToast.textContent = msg;
-        statusToast.classList.add("show");
-        clearTimeout(showToast._timer);
-        showToast._timer = setTimeout(() => {
-          statusToast.classList.remove("show");
-        }, 3000);
-      }
+      // 出力キャンバスの幅・高さを縦横比から算出
+      function getCanvasDimensions() {
+        const rw = Math.max(0.1, parseFloat(ratioWInput.value) || 16);
+        const rh = Math.max(0.1, parseFloat(ratioHInput.value) || 9);
+        const baseSize = Math.max(64, Math.min(8192, parseInt(baseSizeNum.value, 10) || 1920));
 
-      function ensureAudioContext() {
-        if (!audioCtx) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new AudioContextClass();
-          masterGainNode = audioCtx.createGain();
-          masterGainNode.gain.value = parseFloat(masterVolumeSlider.value);
-          masterGainNode.connect(audioCtx.destination);
+        let width, height;
+        if (rw >= rh) {
+          width = baseSize;
+          height = Math.round(baseSize * (rh / rw));
+        } else {
+          height = baseSize;
+          width = Math.round(baseSize * (rw / rh));
         }
-        return audioCtx;
+        return { width: Math.max(1, width), height: Math.max(1, height), rw, rh };
       }
 
-      // mm:ss.cc (1/100秒まで表示)
-      function formatTime(sec) {
-        if (!isFinite(sec) || sec < 0) sec = 0;
-        const mins = Math.floor(sec / 60);
-        const secs = Math.floor(sec % 60);
-        const hundredths = Math.floor((sec % 1) * 100);
-        return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(hundredths).padStart(2, "0")}`;
+      function updateInfoLabels() {
+        const { width, height, rw, rh } = getCanvasDimensions();
+        outputResLabel.textContent = `${width} × ${height} px`;
+        ratioLabel.textContent = `${rw} : ${rh}`;
       }
 
-      function getTotalDuration() {
-        if (tracks.length === 0) return 0;
-        return tracks.reduce((max, t) => {
-          const effectiveDur = t.buffer.duration / t.playbackRate;
-          return Math.max(max, t.offset + effectiveDur);
-        }, 0);
+      // 画像読み込み処理
+      function loadImageFile(file) {
+        if (!file || !file.type.startsWith("image/")) return;
+        sourceFileName = file.name.replace(/\.[^/.]+$/, "") || "tiled_image";
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            loadedImage = img;
+            sourceInfo.textContent = `${img.naturalWidth}×${img.naturalHeight}px`;
+            placeholderBox.hidden = true;
+            previewCanvas.hidden = false;
+            btnDownload.disabled = false;
+            renderTiledCanvas();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
       }
 
-      function getTimelineWidth() {
-        const minDuration = Math.max(30, getTotalDuration() + 10);
-        return Math.ceil(minDuration * pixelsPerSecond);
-      }
+      // 敷き詰め描画メイン処理
+      function renderTiledCanvas() {
+        updateInfoLabels();
+        if (!loadedImage) return;
 
-      function renderRuler() {
-        const width = getTimelineWidth();
-        const height = 30;
-        const dpr = window.devicePixelRatio || 1;
-        rulerCanvas.style.width = width + "px";
-        rulerCanvas.style.height = height + "px";
-        rulerCanvas.width = width * dpr;
-        rulerCanvas.height = height * dpr;
+        const { width, height } = getCanvasDimensions();
+        previewCanvas.width = width;
+        previewCanvas.height = height;
 
-        const ctx = rulerCanvas.getContext("2d");
-        ctx.scale(dpr, dpr);
         ctx.clearRect(0, 0, width, height);
 
-        ctx.fillStyle = "#12151e";
-        ctx.fillRect(0, 0, width, height);
-
-        ctx.strokeStyle = "#334155";
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "11px monospace";
-
-        const totalSec = Math.ceil(width / pixelsPerSecond);
-        const step = pixelsPerSecond >= 80 ? 1 : pixelsPerSecond >= 40 ? 2 : 5;
-
-        for (let s = 0; s <= totalSec; s++) {
-          const x = s * pixelsPerSecond;
-          const isMajor = s % step === 0;
-          ctx.beginPath();
-          ctx.moveTo(x, isMajor ? 10 : 20);
-          ctx.lineTo(x, height);
-          ctx.stroke();
-
-          if (isMajor) {
-            ctx.fillText(`${s}s`, x + 4, 14);
-          }
-        }
-      }
-
-      function drawWaveform(canvas, audioBuffer, color, widthPx) {
-        const heightPx = 86;
-        const dpr = window.devicePixelRatio || 1;
-        const safeWidth = Math.max(10, Math.floor(widthPx));
-
-        canvas.style.width = safeWidth + "px";
-        canvas.style.height = heightPx + "px";
-        canvas.width = safeWidth * dpr;
-        canvas.height = heightPx * dpr;
-
-        const ctx = canvas.getContext("2d");
-        ctx.scale(dpr, dpr);
-        ctx.clearRect(0, 0, safeWidth, heightPx);
-
-        const channelData = audioBuffer.getChannelData(0);
-        const step = Math.max(1, Math.floor(channelData.length / safeWidth));
-        const amp = heightPx / 2;
-
-        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-        for (let i = 0; i < safeWidth; i++) {
-          let min = 1.0;
-          let max = -1.0;
-          const startIdx = i * step;
-          for (let j = 0; j < step && startIdx + j < channelData.length; j++) {
-            const datum = channelData[startIdx + j];
-            if (datum < min) min = datum;
-            if (datum > max) max = datum;
-          }
-          const y = (1 + min) * amp;
-          const h = Math.max(1, (max - min) * amp);
-          ctx.fillRect(i, y, 1, h);
-        }
-      }
-
-      async function handleFiles(fileList) {
-        if (!fileList || fileList.length === 0) return;
-        const ctx = ensureAudioContext();
-        let addedCount = 0;
-
-        for (const file of Array.from(fileList)) {
-          try {
-            showToast(`読み込み中: ${file.name}...`);
-            const arrayBuffer = await file.arrayBuffer();
-            const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
-
-            const color = TRACK_COLORS[(nextTrackId - 1) % TRACK_COLORS.length];
-            tracks.push({
-              id: nextTrackId++,
-              name: file.name,
-              buffer: audioBuffer,
-              color,
-              volume: 1.0,
-              pan: 0.0,
-              offset: 0.0,
-              playbackRate: 1.0,
-              muted: false,
-              solo: false
-            });
-            addedCount++;
-          } catch (err) {
-            console.error("Audio decode error:", err);
-            showToast(`エラー: ${file.name} を読み込めませんでした`);
-          }
+        // 背景塗りつぶし
+        const isTransparent = transparentBg.checked && exportFormat.value === "image/png";
+        if (!isTransparent) {
+          ctx.fillStyle = bgColorInput.value;
+          ctx.fillRect(0, 0, width, height);
         }
 
-        if (addedCount > 0) {
-          renderAllTracks();
-          showToast(`${addedCount} 件の音声を追加しました`);
-        }
-      }
+        const tileW = Math.max(4, parseFloat(tileWidthNum.value) || 240);
+        const aspect = loadedImage.naturalHeight / loadedImage.naturalWidth;
+        const tileH = Math.max(4, tileW * aspect);
 
-      function renderAllTracks() {
-        tracksContainer.innerHTML = "";
+        const gapX = parseFloat(gapXInput.value) || 0;
+        const gapY = parseFloat(gapYInput.value) || 0;
+        const stepX = Math.max(2, tileW + gapX);
+        const stepY = Math.max(2, tileH + gapY);
 
-        if (tracks.length === 0) {
-          tracksContainer.appendChild(emptyState);
-          trackCountLabel.textContent = "0 トラック";
-          btnExportWav.disabled = true;
-          renderRuler();
-          updateTimeDisplay(0);
-          return;
-        }
+        const userOffsetX = parseFloat(offsetXInput.value) || 0;
+        const userOffsetY = parseFloat(offsetYInput.value) || 0;
+        const angleRad = ((parseFloat(rotateNum.value) || 0) * Math.PI) / 180;
+        const mode = patternMode.value;
 
-        btnExportWav.disabled = false;
-        trackCountLabel.textContent = `${tracks.length} トラック`;
-        const timelineWidth = getTimelineWidth();
-        renderRuler();
+        // 回転やレンガずらしでも端が欠けないよう余裕を持ってループ
+        const marginCols = 2;
+        const marginRows = 2;
+        const startCol = Math.floor(-userOffsetX / stepX) - marginCols;
+        const endCol = Math.ceil((width - userOffsetX) / stepX) + marginCols;
+        const startRow = Math.floor(-userOffsetY / stepY) - marginRows;
+        const endRow = Math.ceil((height - userOffsetY) / stepY) + marginRows;
 
-        tracks.forEach((track) => {
-          const row = document.createElement("div");
-          row.className = "track-row";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
 
-          const controls = document.createElement("div");
-          controls.className = "track-controls";
+        for (let row = startRow; row <= endRow; row++) {
+          for (let col = startCol; col <= endCol; col++) {
+            let drawX = col * stepX + userOffsetX;
+            let drawY = row * stepY + userOffsetY;
 
-          const sliderOffsetMax = Math.max(60, Math.ceil(track.offset + 20));
-
-          controls.innerHTML = `
-            <div class="track-header">
-              <div class="track-title-wrap">
-                <span class="track-color-dot" style="background:${track.color}"></span>
-                <span class="track-name" title="${track.name}">${track.name}</span>
-              </div>
-              <div class="track-actions">
-                <button class="btn-mini btn-mute ${track.muted ? "active-mute" : ""}" title="ミュート">M</button>
-                <button class="btn-mini btn-solo ${track.solo ? "active-solo" : ""}" title="ソロ">S</button>
-                <button class="btn-mini btn-dup" title="複製">複製</button>
-                <button class="btn-mini btn-del" title="削除">✕</button>
-              </div>
-            </div>
-            <div class="track-sliders">
-              <div class="slider-item">
-                <div class="slider-label-row">
-                  <span>音量</span>
-                  <span class="num-wrap">
-                    <input type="number" class="num-input-xs num-vol" min="0" max="300" step="1" value="${Math.round(track.volume * 100)}">
-                    <span class="unit-label">%</span>
-                  </span>
-                </div>
-                <input type="range" class="in-vol" min="0" max="2.0" step="0.01" value="${Math.min(2, track.volume)}">
-              </div>
-
-              <div class="slider-item">
-                <div class="slider-label-row">
-                  <span>左右パン</span>
-                  <span class="num-wrap">
-                    <input type="number" class="num-input-xs num-pan" min="-100" max="100" step="1" value="${Math.round(track.pan * 100)}">
-                    <span class="unit-label">%</span>
-                  </span>
-                </div>
-                <input type="range" class="in-pan" min="-1" max="1" step="0.01" value="${track.pan}">
-              </div>
-
-              <div class="slider-item">
-                <div class="slider-label-row">
-                  <span>開始位置</span>
-                  <span class="num-wrap">
-                    <input type="number" class="num-input-xs num-off" min="0" step="0.001" value="${Number(track.offset.toFixed(3))}">
-                    <span class="unit-label">秒</span>
-                  </span>
-                </div>
-                <input type="range" class="in-off" min="0" max="${sliderOffsetMax}" step="0.01" value="${track.offset}">
-              </div>
-
-              <div class="slider-item">
-                <div class="slider-label-row">
-                  <span>再生速度</span>
-                  <span class="num-wrap">
-                    <input type="number" class="num-input-xs num-rate" min="0.1" max="4.0" step="0.01" value="${Number(track.playbackRate.toFixed(2))}">
-                    <span class="unit-label">倍</span>
-                  </span>
-                </div>
-                <input type="range" class="in-rate" min="0.25" max="2.5" step="0.01" value="${Math.min(2.5, Math.max(0.25, track.playbackRate))}">
-              </div>
-            </div>
-          `;
-
-          // ボタンイベント
-          controls.querySelector(".btn-mute").onclick = () => {
-            track.muted = !track.muted;
-            renderAllTracks();
-            if (isPlaying) restartPlayback();
-          };
-
-          controls.querySelector(".btn-solo").onclick = () => {
-            track.solo = !track.solo;
-            renderAllTracks();
-            if (isPlaying) restartPlayback();
-          };
-
-          controls.querySelector(".btn-dup").onclick = () => {
-            tracks.push({
-              ...track,
-              id: nextTrackId++,
-              name: track.name + " (コピー)",
-              offset: Math.round((track.offset + 0.5) * 1000) / 1000
-            });
-            renderAllTracks();
-          };
-
-          controls.querySelector(".btn-del").onclick = () => {
-            tracks = tracks.filter((t) => t.id !== track.id);
-            renderAllTracks();
-            if (isPlaying) restartPlayback();
-          };
-
-          // スライダーと数値入力の要素取得
-          const inVol = controls.querySelector(".in-vol");
-          const numVol = controls.querySelector(".num-vol");
-
-          const inPan = controls.querySelector(".in-pan");
-          const numPan = controls.querySelector(".num-pan");
-
-          const inOff = controls.querySelector(".in-off");
-          const numOff = controls.querySelector(".num-off");
-
-          const inRate = controls.querySelector(".in-rate");
-          const numRate = controls.querySelector(".num-rate");
-
-          // --- 1. 音量連動 ---
-          function applyVolume(volRatio) {
-            track.volume = Math.max(0, volRatio);
-            if (track._gainNode) track._gainNode.gain.value = track.volume;
-          }
-          inVol.oninput = (e) => {
-            const val = parseFloat(e.target.value);
-            numVol.value = Math.round(val * 100);
-            applyVolume(val);
-          };
-          numVol.oninput = (e) => {
-            const pct = parseFloat(e.target.value);
-            if (isNaN(pct)) return;
-            const ratio = Math.max(0, Math.min(3, pct / 100));
-            inVol.value = Math.min(2, ratio);
-            applyVolume(ratio);
-          };
-
-          // --- 2. 左右パン連動 (-100 ～ +100) ---
-          function applyPan(panVal) {
-            track.pan = Math.max(-1, Math.min(1, panVal));
-            if (track._panNode) track._panNode.pan.value = track.pan;
-          }
-          inPan.oninput = (e) => {
-            const val = parseFloat(e.target.value);
-            numPan.value = Math.round(val * 100);
-            applyPan(val);
-          };
-          numPan.oninput = (e) => {
-            const pct = parseFloat(e.target.value);
-            if (isNaN(pct)) return;
-            const clamped = Math.max(-100, Math.min(100, pct));
-            const panVal = clamped / 100;
-            inPan.value = panVal;
-            applyPan(panVal);
-          };
-
-          // --- 3. 開始位置連動 (0.001秒単位) ---
-          function applyOffset(sec) {
-            track.offset = Math.max(0, sec);
-            clip.style.left = `${track.offset * pixelsPerSecond}px`;
-            const newLaneW = getTimelineWidth();
-            document.querySelectorAll(".track-lane").forEach((l) => {
-              l.style.width = `${newLaneW}px`;
-            });
-            renderRuler();
-            updateTimeDisplay(getCurrentTime());
-          }
-          inOff.oninput = (e) => {
-            const val = parseFloat(e.target.value);
-            numOff.value = Number(val.toFixed(3));
-            applyOffset(val);
-          };
-          numOff.oninput = (e) => {
-            const val = parseFloat(e.target.value);
-            if (isNaN(val) || val < 0) return;
-            if (val > parseFloat(inOff.max)) {
-              inOff.max = Math.ceil(val + 20);
+            // レンガ配置の半コマずらし
+            if (mode === "brick-x" && Math.abs(row) % 2 === 1) {
+              drawX += stepX * 0.5;
+            } else if (mode === "brick-y" && Math.abs(col) % 2 === 1) {
+              drawY += stepY * 0.5;
             }
-            inOff.value = val;
-            applyOffset(val);
-          };
-          numOff.onchange = () => {
-            if (isPlaying) restartPlayback();
-          };
 
-          // --- 4. 再生速度連動 (0.01倍単位) ---
-          function applyPlaybackRate(rate) {
-            track.playbackRate = Math.max(0.1, Math.min(4.0, rate));
-            const newW = Math.max(12, (track.buffer.duration / track.playbackRate) * pixelsPerSecond);
-            clip.style.width = `${newW}px`;
-            const newLaneW = getTimelineWidth();
-            document.querySelectorAll(".track-lane").forEach((l) => {
-              l.style.width = `${newLaneW}px`;
-            });
-            drawWaveform(clipCanvas, track.buffer, track.color, newW);
-            renderRuler();
-            updateTimeDisplay(getCurrentTime());
-          }
-          inRate.oninput = (e) => {
-            const val = parseFloat(e.target.value);
-            numRate.value = Number(val.toFixed(2));
-            applyPlaybackRate(val);
-            if (isPlaying) restartPlayback();
-          };
-          numRate.oninput = (e) => {
-            const val = parseFloat(e.target.value);
-            if (isNaN(val) || val < 0.1) return;
-            const clamped = Math.max(0.1, Math.min(4.0, val));
-            inRate.value = Math.min(2.5, Math.max(0.25, clamped));
-            applyPlaybackRate(clamped);
-          };
-          numRate.onchange = () => {
-            if (isPlaying) restartPlayback();
-          };
+            const centerX = drawX + tileW / 2;
+            const centerY = drawY + tileH / 2;
 
-          // 右側タイムラインレーン
-          const laneWrapper = document.createElement("div");
-          laneWrapper.className = "track-lane-wrapper";
+            ctx.save();
+            ctx.translate(centerX, centerY);
 
-          const lane = document.createElement("div");
-          lane.className = "track-lane";
-          lane.style.width = `${timelineWidth}px`;
-
-          const clip = document.createElement("div");
-          clip.className = "audio-clip";
-          const clipWidth = Math.max(12, (track.buffer.duration / track.playbackRate) * pixelsPerSecond);
-          clip.style.left = `${track.offset * pixelsPerSecond}px`;
-          clip.style.width = `${clipWidth}px`;
-          clip.style.backgroundColor = track.color + "cc";
-
-          const clipLabel = document.createElement("div");
-          clipLabel.className = "clip-label";
-          clipLabel.textContent = `${track.name} (${track.buffer.duration.toFixed(2)}s)`;
-
-          const clipCanvas = document.createElement("canvas");
-          clipCanvas.className = "clip-canvas";
-
-          clip.appendChild(clipLabel);
-          clip.appendChild(clipCanvas);
-
-          // クリップのドラッグ移動
-          let isDraggingClip = false;
-          let dragStartX = 0;
-          let initialOffset = 0;
-
-          clip.addEventListener("mousedown", (e) => {
-            isDraggingClip = true;
-            dragStartX = e.clientX;
-            initialOffset = track.offset;
-            e.stopPropagation();
-          });
-
-          window.addEventListener("mousemove", (e) => {
-            if (!isDraggingClip) return;
-            const deltaPx = e.clientX - dragStartX;
-            const newOffset = Math.max(0, initialOffset + deltaPx / pixelsPerSecond);
-            track.offset = Math.round(newOffset * 100) / 100;
-            clip.style.left = `${track.offset * pixelsPerSecond}px`;
-            inOff.max = Math.max(60, Math.ceil(track.offset + 20));
-            inOff.value = track.offset;
-            numOff.value = Number(track.offset.toFixed(3));
-            renderRuler();
-            updateTimeDisplay(getCurrentTime());
-          });
-
-          window.addEventListener("mouseup", () => {
-            if (isDraggingClip) {
-              isDraggingClip = false;
-              if (isPlaying) restartPlayback();
+            if (angleRad !== 0) {
+              ctx.rotate(angleRad);
             }
-          });
 
-          const playhead = document.createElement("div");
-          playhead.className = "playhead-line";
-          playhead.style.left = `${getCurrentTime() * pixelsPerSecond}px`;
-
-          lane.appendChild(clip);
-          lane.appendChild(playhead);
-          laneWrapper.appendChild(lane);
-
-          laneWrapper.addEventListener("scroll", () => {
-            rulerScroll.scrollLeft = laneWrapper.scrollLeft;
-            document.querySelectorAll(".track-lane-wrapper").forEach((el) => {
-              if (el !== laneWrapper) el.scrollLeft = laneWrapper.scrollLeft;
-            });
-          });
-
-          row.appendChild(controls);
-          row.appendChild(laneWrapper);
-          tracksContainer.appendChild(row);
-
-          requestAnimationFrame(() => {
-            drawWaveform(clipCanvas, track.buffer, track.color, clipWidth);
-          });
-        });
-
-        updateTimeDisplay(getCurrentTime());
-      }
-
-      function getCurrentTime() {
-        if (!isPlaying || !audioCtx) return pauseOffset;
-        return pauseOffset + (audioCtx.currentTime - playStartContextTime);
-      }
-
-      function updateTimeDisplay(currentSec) {
-        const total = getTotalDuration();
-        timeDisplay.textContent = `${formatTime(currentSec)} / ${formatTime(total)}`;
-        if (document.activeElement !== seekTimeNum) {
-          seekTimeNum.value = currentSec.toFixed(2);
-        }
-        const px = currentSec * pixelsPerSecond;
-        document.querySelectorAll(".playhead-line").forEach((el) => {
-          el.style.left = `${px}px`;
-        });
-      }
-
-      async function startPlayback() {
-        if (tracks.length === 0) return;
-        const ctx = ensureAudioContext();
-        if (ctx.state === "suspended") {
-          await ctx.resume();
-        }
-
-        stopAllSources();
-        const totalDuration = getTotalDuration();
-        if (pauseOffset >= totalDuration) {
-          pauseOffset = 0;
-        }
-
-        const hasSolo = tracks.some((t) => t.solo);
-        playStartContextTime = ctx.currentTime;
-        isPlaying = true;
-        btnPlayPause.textContent = "❚❚ 一時停止";
-
-        tracks.forEach((track) => {
-          const isAudible = hasSolo ? track.solo : !track.muted;
-          if (!isAudible) return;
-
-          const source = ctx.createBufferSource();
-          source.buffer = track.buffer;
-          source.playbackRate.value = track.playbackRate;
-
-          const gainNode = ctx.createGain();
-          gainNode.gain.value = track.volume;
-
-          const panNode = ctx.createStereoPanner();
-          panNode.pan.value = track.pan;
-
-          source.connect(gainNode);
-          gainNode.connect(panNode);
-          panNode.connect(masterGainNode);
-
-          track._gainNode = gainNode;
-          track._panNode = panNode;
-
-          const effectiveDur = track.buffer.duration / track.playbackRate;
-          const trackEnd = track.offset + effectiveDur;
-
-          if (pauseOffset < trackEnd) {
-            if (pauseOffset <= track.offset) {
-              const delay = track.offset - pauseOffset;
-              source.start(ctx.currentTime + delay, 0);
-            } else {
-              const bufferOffset = (pauseOffset - track.offset) * track.playbackRate;
-              source.start(ctx.currentTime, bufferOffset);
+            // 市松反転（ミラー交互）
+            if (mode === "mirror") {
+              const flipX = Math.abs(col) % 2 === 1 ? -1 : 1;
+              const flipY = Math.abs(row) % 2 === 1 ? -1 : 1;
+              ctx.scale(flipX, flipY);
             }
-            activeSources.push(source);
-          }
-        });
 
-        function tick() {
-          if (!isPlaying) return;
-          const now = getCurrentTime();
-          if (now >= totalDuration) {
-            if (loopCheckbox.checked && totalDuration > 0) {
-              pauseOffset = 0;
-              startPlayback();
-              return;
-            } else {
-              stopPlayback();
-              return;
-            }
-          }
-          updateTimeDisplay(now);
-          rafId = requestAnimationFrame(tick);
-        }
-        rafId = requestAnimationFrame(tick);
-      }
-
-      function stopAllSources() {
-        activeSources.forEach((src) => {
-          try { src.stop(); } catch (_) {}
-        });
-        activeSources = [];
-        cancelAnimationFrame(rafId);
-      }
-
-      function pausePlayback() {
-        if (!isPlaying) return;
-        pauseOffset = getCurrentTime();
-        isPlaying = false;
-        stopAllSources();
-        btnPlayPause.textContent = "▶ 再生";
-        updateTimeDisplay(pauseOffset);
-      }
-
-      function stopPlayback() {
-        isPlaying = false;
-        stopAllSources();
-        pauseOffset = 0;
-        btnPlayPause.textContent = "▶ 再生";
-        updateTimeDisplay(0);
-      }
-
-      function restartPlayback() {
-        pauseOffset = getCurrentTime();
-        startPlayback();
-      }
-
-      async function exportMixedWav() {
-        if (tracks.length === 0) return;
-        const totalDuration = getTotalDuration();
-        if (totalDuration <= 0) return;
-
-        showToast("WAVファイルを合成中...");
-        btnExportWav.disabled = true;
-
-        try {
-          const sampleRate = 44100;
-          const length = Math.ceil(totalDuration * sampleRate);
-          const offlineCtx = new OfflineAudioContext(2, length, sampleRate);
-
-          const offlineMaster = offlineCtx.createGain();
-          offlineMaster.gain.value = parseFloat(masterVolumeSlider.value);
-          offlineMaster.connect(offlineCtx.destination);
-
-          const hasSolo = tracks.some((t) => t.solo);
-
-          tracks.forEach((track) => {
-            const isAudible = hasSolo ? track.solo : !track.muted;
-            if (!isAudible) return;
-
-            const source = offlineCtx.createBufferSource();
-            source.buffer = track.buffer;
-            source.playbackRate.value = track.playbackRate;
-
-            const gainNode = offlineCtx.createGain();
-            gainNode.gain.value = track.volume;
-
-            const panNode = offlineCtx.createStereoPanner();
-            panNode.pan.value = track.pan;
-
-            source.connect(gainNode);
-            gainNode.connect(panNode);
-            panNode.connect(offlineMaster);
-
-            source.start(track.offset);
-          });
-
-          const renderedBuffer = await offlineCtx.startRendering();
-          const wavBlob = audioBufferToWav(renderedBuffer);
-          const url = URL.createObjectURL(wavBlob);
-
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `mixed_audio_${Date.now()}.wav`;
-          a.click();
-          URL.revokeObjectURL(url);
-
-          showToast("WAVの書き出しが完了しました！");
-        } catch (err) {
-          console.error(err);
-          showToast("書き出し中にエラーが発生しました");
-        } finally {
-          btnExportWav.disabled = false;
-        }
-      }
-
-      function audioBufferToWav(buffer) {
-        const numChannels = buffer.numberOfChannels;
-        const sampleRate = buffer.sampleRate;
-        const format = 1;
-        const bitDepth = 16;
-
-        const samples = buffer.length;
-        const blockAlign = numChannels * (bitDepth / 8);
-        const byteRate = sampleRate * blockAlign;
-        const dataSize = samples * blockAlign;
-        const bufferSize = 44 + dataSize;
-
-        const arrayBuffer = new ArrayBuffer(bufferSize);
-        const view = new DataView(arrayBuffer);
-
-        function writeString(offset, str) {
-          for (let i = 0; i < str.length; i++) {
-            view.setUint8(offset + i, str.charCodeAt(i));
+            ctx.drawImage(loadedImage, -tileW / 2, -tileH / 2, tileW, tileH);
+            ctx.restore();
           }
         }
-
-        writeString(0, "RIFF");
-        view.setUint32(4, 36 + dataSize, true);
-        writeString(8, "WAVE");
-        writeString(12, "fmt ");
-        view.setUint32(16, 16, true);
-        view.setUint16(20, format, true);
-        view.setUint16(22, numChannels, true);
-        view.setUint32(24, sampleRate, true);
-        view.setUint32(28, byteRate, true);
-        view.setUint16(32, blockAlign, true);
-        view.setUint16(34, bitDepth, true);
-        writeString(36, "data");
-        view.setUint32(40, dataSize, true);
-
-        const channels = [];
-        for (let c = 0; c < numChannels; c++) {
-          channels.push(buffer.getChannelData(c));
-        }
-
-        let offset = 44;
-        for (let i = 0; i < samples; i++) {
-          for (let c = 0; c < numChannels; c++) {
-            let sample = Math.max(-1, Math.min(1, channels[c][i]));
-            sample = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
-            view.setInt16(offset, sample, true);
-            offset += 2;
-          }
-        }
-
-        return new Blob([arrayBuffer], { type: "audio/wav" });
       }
 
-      async function toggleRecording() {
-        if (isRecording) {
-          mediaRecorder.stop();
-          isRecording = false;
-          btnRecord.classList.remove("recording");
-          btnRecord.textContent = "● マイク録音";
-          return;
-        }
+      // 画像ダウンロード
+      function downloadImage() {
+        if (!loadedImage) return;
+        renderTiledCanvas();
 
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          recordedChunks = [];
-          mediaRecorder = new MediaRecorder(stream);
+        const mime = exportFormat.value;
+        const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+        const { rw, rh } = getCanvasDimensions();
 
-          mediaRecorder.ondataavailable = (e) => {
-            if (e.data.size > 0) recordedChunks.push(e.data);
-          };
-
-          mediaRecorder.onstop = async () => {
-            stream.getTracks().forEach((t) => t.stop());
-            const blob = new Blob(recordedChunks, { type: "audio/webm" });
-            const file = new File([blob], `録音_${new Date().toLocaleTimeString()}.webm`, { type: "audio/webm" });
-            await handleFiles([file]);
-          };
-
-          mediaRecorder.start();
-          isRecording = true;
-          btnRecord.classList.add("recording");
-          btnRecord.textContent = "■ 録音停止";
-          showToast("マイク録音中...");
-        } catch (err) {
-          console.error(err);
-          showToast("マイクの使用が許可されませんでした");
-        }
+        previewCanvas.toBlob(
+          (blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${sourceFileName}_${rw}x${rh}_tiled.${ext}`;
+            a.click();
+            URL.revokeObjectURL(url);
+          },
+          mime,
+          0.95
+        );
       }
 
-      btnAddFiles.addEventListener("click", () => fileInput.click());
-      dropZone.addEventListener("click", () => fileInput.click());
+      // イベント登録
+      btnSelectImage.addEventListener("click", () => fileInput.click());
+      dropArea.addEventListener("click", () => fileInput.click());
 
-      fileInput.addEventListener("change", async (e) => {
-        await handleFiles(e.target.files);
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          loadImageFile(e.target.files[0]);
+        }
         fileInput.value = "";
       });
 
-      let dragCounter = 0;
+      // 画面全体のドラッグ＆ドロップ
+      let dragCount = 0;
       window.addEventListener("dragenter", (e) => {
         e.preventDefault();
-        dragCounter++;
+        dragCount++;
         document.body.classList.add("dragging-over");
-        dropZone.classList.add("active");
       });
-
-      window.addEventListener("dragover", (e) => {
-        e.preventDefault();
-      });
-
+      window.addEventListener("dragover", (e) => e.preventDefault());
       window.addEventListener("dragleave", (e) => {
         e.preventDefault();
-        dragCounter--;
-        if (dragCounter <= 0) {
-          dragCounter = 0;
+        dragCount--;
+        if (dragCount <= 0) {
+          dragCount = 0;
           document.body.classList.remove("dragging-over");
-          dropZone.classList.remove("active");
         }
       });
-
-      window.addEventListener("drop", async (e) => {
+      window.addEventListener("drop", (e) => {
         e.preventDefault();
-        dragCounter = 0;
+        dragCount = 0;
         document.body.classList.remove("dragging-over");
-        dropZone.classList.remove("active");
-        if (e.dataTransfer && e.dataTransfer.files.length > 0) {
-          await handleFiles(e.dataTransfer.files);
+        if (e.dataTransfer && e.dataTransfer.files[0]) {
+          loadImageFile(e.dataTransfer.files[0]);
         }
       });
 
-      rulerCanvas.addEventListener("click", (e) => {
-        const rect = rulerCanvas.getBoundingClientRect();
-        const clickX = e.clientX - rect.left;
-        const newTime = Math.max(0, clickX / pixelsPerSecond);
-        pauseOffset = newTime;
-        updateTimeDisplay(newTime);
-        if (isPlaying) startPlayback();
+      // 縦横比プリセットボタン
+      ratioPresets.addEventListener("click", (e) => {
+        const btn = e.target.closest(".preset-btn");
+        if (!btn) return;
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        ratioWInput.value = btn.dataset.rw;
+        ratioHInput.value = btn.dataset.rh;
+        renderTiledCanvas();
       });
 
-      // 再生位置の数値直接指定
-      seekTimeNum.addEventListener("change", (e) => {
-        const val = parseFloat(e.target.value);
-        if (isNaN(val) || val < 0) return;
-        pauseOffset = val;
-        updateTimeDisplay(val);
-        if (isPlaying) startPlayback();
+      [ratioWInput, ratioHInput].forEach((inp) => {
+        inp.addEventListener("input", () => {
+          document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+          renderTiledCanvas();
+        });
       });
 
-      btnPlayPause.addEventListener("click", () => {
-        if (isPlaying) pausePlayback();
-        else startPlayback();
+      // 基準サイズ連動
+      baseSizeSlider.addEventListener("input", (e) => {
+        baseSizeNum.value = e.target.value;
+        renderTiledCanvas();
+      });
+      baseSizeNum.addEventListener("input", (e) => {
+        const v = parseInt(e.target.value, 10);
+        if (!isNaN(v)) baseSizeSlider.value = Math.min(4096, Math.max(320, v));
+        renderTiledCanvas();
       });
 
-      btnStop.addEventListener("click", stopPlayback);
-      btnRecord.addEventListener("click", toggleRecording);
-      btnExportWav.addEventListener("click", exportMixedWav);
-
-      btnClearAll.addEventListener("click", () => {
-        stopPlayback();
-        tracks = [];
-        renderAllTracks();
+      // タイル幅連動
+      tileWidthSlider.addEventListener("input", (e) => {
+        tileWidthNum.value = e.target.value;
+        renderTiledCanvas();
+      });
+      tileWidthNum.addEventListener("input", (e) => {
+        const v = parseInt(e.target.value, 10);
+        if (!isNaN(v)) tileWidthSlider.value = Math.min(1000, Math.max(20, v));
+        renderTiledCanvas();
       });
 
-      // マスター音量連動
-      masterVolumeSlider.addEventListener("input", (e) => {
-        const val = parseFloat(e.target.value);
-        masterVolumeNum.value = Math.round(val * 100);
-        if (masterGainNode) masterGainNode.gain.value = val;
+      // 回転角度連動
+      rotateSlider.addEventListener("input", (e) => {
+        rotateNum.value = e.target.value;
+        renderTiledCanvas();
+      });
+      rotateNum.addEventListener("input", (e) => {
+        const v = parseInt(e.target.value, 10);
+        if (!isNaN(v)) rotateSlider.value = Math.min(180, Math.max(-180, v));
+        renderTiledCanvas();
       });
 
-      masterVolumeNum.addEventListener("input", (e) => {
-        const pct = parseFloat(e.target.value);
-        if (isNaN(pct)) return;
-        const ratio = Math.max(0, Math.min(3, pct / 100));
-        masterVolumeSlider.value = Math.min(2, ratio);
-        if (masterGainNode) masterGainNode.gain.value = ratio;
-      });
+      // その他パラメータ変更
+      [patternMode, gapXInput, gapYInput, offsetXInput, offsetYInput, transparentBg, bgColorInput, exportFormat].forEach(
+        (el) => el.addEventListener("input", renderTiledCanvas)
+      );
 
-      // タイムライン拡大率連動
-      zoomSlider.addEventListener("input", (e) => {
-        pixelsPerSecond = parseInt(e.target.value, 10);
-        zoomNum.value = pixelsPerSecond;
-        renderAllTracks();
-      });
+      btnDownload.addEventListener("click", downloadImage);
 
-      zoomNum.addEventListener("input", (e) => {
-        const val = parseInt(e.target.value, 10);
-        if (isNaN(val) || val < 10) return;
-        pixelsPerSecond = Math.max(10, Math.min(500, val));
-        zoomSlider.value = Math.min(300, pixelsPerSecond);
-        renderAllTracks();
-      });
-
-      renderRuler();
+      updateInfoLabels();
     })();
   </script>
 </body>
