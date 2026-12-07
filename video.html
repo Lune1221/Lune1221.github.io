@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Video Frame Splitter — 動画を好きなコマ数に分割（ZIPフォルダ保存対応）</title>
+  <title>Video Frame Splitter — ZIP再読み込み対策版</title>
   <style>
     :root {
       --bg-primary: #0f1117;
@@ -415,7 +415,7 @@
   <header>
     <div class="brand">
       <h1>Video Frame Splitter</h1>
-      <span>ZIPフォルダ保存対応</span>
+      <span>ZIP再読み込み対策版</span>
     </div>
 
     <div class="header-actions">
@@ -423,13 +423,12 @@
       <input type="file" id="videoInput" accept="video/*" hidden />
 
       <select id="imageFormat" style="width: auto;">
+        <option value="image/jpeg">JPEG形式（軽量・高速）</option>
         <option value="image/png">PNG形式</option>
-        <option value="image/jpeg">JPEG形式</option>
         <option value="image/webp">WebP形式</option>
       </select>
 
       <button id="btnDownloadZip" type="button" class="btn-success" disabled>📦 ZIP（フォルダ入り）保存</button>
-      <button id="btnDownloadSheet" type="button" disabled>▦ 1枚に並べて保存</button>
     </div>
   </header>
 
@@ -476,7 +475,7 @@
         <div class="row-2col">
           <div class="field">
             <span>出力横幅（0で元サイズ）</span>
-            <input type="number" id="outWidthInput" min="0" max="7680" step="1" value="0" />
+            <input type="number" id="outWidthInput" min="0" max="7680" step="1" value="640" />
           </div>
           <div class="field">
             <span>ZIP内フォルダ名</span>
@@ -498,13 +497,13 @@
     <main class="frames-pane">
       <div class="info-bar">
         <span>抽出コマ数: <strong class="info-badge" id="extractedCountBadge">0 コマ</strong></span>
-        <span>コマ間隔: <strong class="info-badge" id="intervalBadge">-</strong></span>
+        <span>推定ZIPサイズ: <strong class="info-badge" id="zipSizeBadge">0 MB</strong></span>
       </div>
 
       <div class="frames-stage">
         <div class="empty-state" id="emptyState">
           <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">動画を選択して「コマ切り出し開始」を押してください</p>
-          <small>抽出後、「ZIP（フォルダ入り）保存」でフォルダ付きのZIPファイルを一括ダウンロードできます</small>
+          <small>240コマなどのZIP生成時にブラウザが再読み込みしないようメモリ負荷を抑えています</small>
         </div>
         <div class="frames-grid" id="framesGrid" hidden></div>
       </div>
@@ -518,7 +517,6 @@
       let videoDuration = 0;
       let isExtracting = false;
       let cancelRequested = false;
-      // extractedFrames: { index, time, blob, blobUrl }
       let extractedFrames = [];
 
       const btnSelectVideo = document.getElementById("btnSelectVideo");
@@ -540,10 +538,9 @@
 
       const imageFormat = document.getElementById("imageFormat");
       const btnDownloadZip = document.getElementById("btnDownloadZip");
-      const btnDownloadSheet = document.getElementById("btnDownloadSheet");
 
       const extractedCountBadge = document.getElementById("extractedCountBadge");
-      const intervalBadge = document.getElementById("intervalBadge");
+      const zipSizeBadge = document.getElementById("zipSizeBadge");
       const emptyState = document.getElementById("emptyState");
       const framesGrid = document.getElementById("framesGrid");
       const toastEl = document.getElementById("toast");
@@ -557,12 +554,19 @@
         }, 2600);
       }
 
+      function updateZipSizeBadge() {
+        const totalBytes = extractedFrames.reduce((sum, f) => sum + (f.blob ? f.blob.size : 0), 0);
+        const mb = totalBytes / (1024 * 1024);
+        zipSizeBadge.textContent = `${mb.toFixed(1)} MB`;
+      }
+
       function clearPreviousFrames() {
         extractedFrames.forEach((f) => {
           if (f.blobUrl) URL.revokeObjectURL(f.blobUrl);
         });
         extractedFrames = [];
         framesGrid.innerHTML = "";
+        updateZipSizeBadge();
       }
 
       function getExtension() {
@@ -572,7 +576,6 @@
         return "png";
       }
 
-      // CRC32テーブル生成（ZIPアーカイブ生成用）
       const crcTable = (() => {
         const table = new Uint32Array(256);
         for (let i = 0; i < 256; i++) {
@@ -593,26 +596,26 @@
         return (crc ^ 0xffffffff) >>> 0;
       }
 
-      // フォルダエントリ＋各ファイルエントリを含むZIP Blobを生成
-      function buildZipBlob(entries) {
+      // 配列スプレッドを避け、チャンクごとにBlobへ積み上げてメモリピークを抑える
+      async function buildZipBlobChunked(entries) {
         const encoder = new TextEncoder();
-        const localParts = [];
+        const blobParts = [];
         const centralParts = [];
         let offset = 0;
 
-        for (const entry of entries) {
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
           const nameBytes = encoder.encode(entry.name);
           const dataBytes = entry.data || new Uint8Array(0);
           const crc = entry.isDir ? 0 : calcCrc32(dataBytes);
           const size = entry.isDir ? 0 : dataBytes.length;
 
-          // Local File Header (30 bytes + name)
           const localHeader = new Uint8Array(30 + nameBytes.length);
           const lv = new DataView(localHeader.buffer);
           lv.setUint32(0, 0x04034b50, true);
           lv.setUint16(4, 20, true);
-          lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
-          lv.setUint16(8, 0, true); // STORE (method 0)
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true);
           lv.setUint16(10, 0, true);
           lv.setUint16(12, 0x0021, true);
           lv.setUint32(14, crc, true);
@@ -622,12 +625,11 @@
           lv.setUint16(28, 0, true);
           localHeader.set(nameBytes, 30);
 
-          localParts.push(localHeader);
+          blobParts.push(localHeader);
           if (!entry.isDir && dataBytes.length > 0) {
-            localParts.push(dataBytes);
+            blobParts.push(dataBytes);
           }
 
-          // Central Directory Header (46 bytes + name)
           const centralHeader = new Uint8Array(46 + nameBytes.length);
           const cv = new DataView(centralHeader.buffer);
           cv.setUint32(0, 0x02014b50, true);
@@ -651,11 +653,14 @@
           centralParts.push(centralHeader);
 
           offset += localHeader.length + (entry.isDir ? 0 : dataBytes.length);
+
+          if (i % 25 === 0) {
+            await new Promise((r) => setTimeout(r, 0));
+          }
         }
 
         const centralSize = centralParts.reduce((acc, p) => acc + p.length, 0);
 
-        // End of Central Directory Record (22 bytes)
         const eocd = new Uint8Array(22);
         const ev = new DataView(eocd.buffer);
         ev.setUint32(0, 0x06054b50, true);
@@ -667,7 +672,15 @@
         ev.setUint32(16, offset, true);
         ev.setUint16(20, 0, true);
 
-        return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+        const finalParts = [];
+        const chunkSize = 40;
+        for (let i = 0; i < blobParts.length; i += chunkSize) {
+          finalParts.push(new Blob(blobParts.slice(i, i + chunkSize)));
+        }
+        finalParts.push(new Blob(centralParts));
+        finalParts.push(new Blob([eocd]));
+
+        return new Blob(finalParts, { type: "application/zip" });
       }
 
       async function downloadFramesAsZip() {
@@ -678,7 +691,7 @@
         const ext = getExtension();
 
         btnDownloadZip.disabled = true;
-        showToast(`ZIP（${folderName}/ フォルダ入り）を作成中...`);
+        showToast(`ZIP（${folderName}/ フォルダ入り）を生成中...`);
 
         try {
           const zipEntries = [
@@ -694,16 +707,22 @@
               isDir: false,
               data: new Uint8Array(buf)
             });
+
+            if (i % 20 === 0) {
+              progressFill.style.width = `${Math.round(((i + 1) / extractedFrames.length) * 100)}%`;
+              await new Promise((r) => setTimeout(r, 0));
+            }
           }
 
-          const zipBlob = buildZipBlob(zipEntries);
+          const zipBlob = await buildZipBlobChunked(zipEntries);
           const url = URL.createObjectURL(zipBlob);
           triggerDownload(url, `${folderName}_${extractedFrames.length}frames.zip`);
-          setTimeout(() => URL.revokeObjectURL(url), 10000);
-          showToast(`${folderName}/ フォルダ入りのZIPを保存しました！`);
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+          progressFill.style.width = "100%";
+          showToast(`${folderName}/ フォルダ入りのZIPをダウンロードしました！`);
         } catch (err) {
           console.error(err);
-          showToast("ZIP作成中にエラーが発生しました");
+          showToast("ZIP生成に失敗しました。出力横幅を小さくして再試行してください。");
         } finally {
           btnDownloadZip.disabled = false;
         }
@@ -788,7 +807,6 @@
         btnExtract.disabled = true;
         btnStop.disabled = false;
         btnDownloadZip.disabled = true;
-        btnDownloadSheet.disabled = true;
         progressFill.style.width = "0%";
 
         clearPreviousFrames();
@@ -798,8 +816,7 @@
         if (!videoPreview.paused) videoPreview.pause();
 
         const mime = imageFormat.value;
-        const intervalSec = count > 1 ? spanSec / (count - 1) : 0;
-        intervalBadge.textContent = count > 1 ? `${intervalSec.toFixed(4)} 秒ごと` : "1点のみ";
+        const quality = mime === "image/png" ? undefined : 0.85;
 
         const workCanvas = document.createElement("canvas");
         workCanvas.width = targetW;
@@ -822,7 +839,7 @@
             workCtx.clearRect(0, 0, targetW, targetH);
             workCtx.drawImage(videoPreview, 0, 0, targetW, targetH);
 
-            const blob = await canvasToBlobAsync(workCanvas, mime, 0.9);
+            const blob = await canvasToBlobAsync(workCanvas, mime, quality);
             if (!blob) continue;
 
             const blobUrl = URL.createObjectURL(blob);
@@ -840,13 +857,13 @@
               pendingFragment = document.createDocumentFragment();
               progressFill.style.width = `${Math.round(((i + 1) / count) * 100)}%`;
               extractedCountBadge.textContent = `${extractedFrames.length} / ${count} コマ`;
+              updateZipSizeBadge();
               await new Promise((r) => setTimeout(r, 0));
             }
           }
 
           if (extractedFrames.length > 0) {
             btnDownloadZip.disabled = false;
-            btnDownloadSheet.disabled = false;
             if (!cancelRequested) {
               showToast(`${extractedFrames.length} コマの抽出が完了しました！`);
             }
@@ -902,47 +919,13 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = filename;
+        a.rel = "noopener";
+        a.style.display = "none";
+        document.body.appendChild(a);
         a.click();
-      }
-
-      async function downloadSpriteSheet() {
-        if (extractedFrames.length === 0) return;
-        const total = extractedFrames.length;
-        const cols = Math.ceil(Math.sqrt(total));
-        const rows = Math.ceil(total / cols);
-
-        const firstBmp = await createImageBitmap(extractedFrames[0].blob);
-        const fw = firstBmp.width;
-        const fh = firstBmp.height;
-        firstBmp.close();
-
-        const maxDim = 16384;
-        const scale = Math.min(1, maxDim / (fw * cols), maxDim / (fh * rows));
-        const drawW = Math.max(1, Math.floor(fw * scale));
-        const drawH = Math.max(1, Math.floor(fh * scale));
-
-        const sheetCanvas = document.createElement("canvas");
-        sheetCanvas.width = drawW * cols;
-        sheetCanvas.height = drawH * rows;
-        const sctx = sheetCanvas.getContext("2d");
-
-        for (let idx = 0; idx < total; idx++) {
-          const bmp = await createImageBitmap(extractedFrames[idx].blob);
-          const c = idx % cols;
-          const r = Math.floor(idx / cols);
-          sctx.drawImage(bmp, c * drawW, r * drawH, drawW, drawH);
-          bmp.close();
-        }
-
-        const mime = imageFormat.value;
-        const ext = getExtension();
-        const sheetBlob = await canvasToBlobAsync(sheetCanvas, mime, 0.9);
-        if (!sheetBlob) return;
-
-        const url = URL.createObjectURL(sheetBlob);
-        triggerDownload(url, `spritesheet_${total}frames_${cols}x${rows}.${ext}`);
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        showToast(`1枚のシート（${cols}×${rows}）として保存しました`);
+        setTimeout(() => {
+          document.body.removeChild(a);
+        }, 1000);
       }
 
       frameCountSlider.addEventListener("input", (e) => {
@@ -994,7 +977,6 @@
         cancelRequested = true;
       });
       btnDownloadZip.addEventListener("click", downloadFramesAsZip);
-      btnDownloadSheet.addEventListener("click", downloadSpriteSheet);
     })();
   </script>
 </body>
