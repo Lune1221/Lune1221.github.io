@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Video Frame Splitter — 動画を好きなコマ数に切り出し</title>
+  <title>Video Frame Splitter — 動画を好きなコマ数に分割（多コマ対応版）</title>
   <style>
     :root {
       --bg-primary: #0f1117;
@@ -129,6 +129,12 @@
       color: #052e16;
     }
 
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+
     .workspace {
       flex: 1;
       display: grid;
@@ -226,7 +232,7 @@
     }
 
     .num-inline {
-      width: 72px !important;
+      width: 78px !important;
       padding: 2px 5px !important;
       text-align: right;
       font-size: 0.76rem !important;
@@ -265,10 +271,9 @@
       height: 100%;
       width: 0%;
       background: var(--accent);
-      transition: width 0.12s ease;
+      transition: width 0.08s ease;
     }
 
-    /* 右側コマ一覧 */
     .frames-pane {
       display: flex;
       flex-direction: column;
@@ -317,8 +322,8 @@
 
     .frames-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 12px;
     }
 
     .frame-card {
@@ -340,12 +345,12 @@
     }
 
     .frame-card-body {
-      padding: 8px 10px;
+      padding: 7px 9px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
     }
 
     .frame-meta {
@@ -363,12 +368,12 @@
     .frame-time {
       color: var(--text-secondary);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.7rem;
+      font-size: 0.69rem;
     }
 
     .btn-save-one {
-      padding: 4px 9px;
-      font-size: 0.73rem;
+      padding: 4px 8px;
+      font-size: 0.72rem;
     }
 
     .toast {
@@ -410,7 +415,7 @@
   <header>
     <div class="brand">
       <h1>Video Frame Splitter</h1>
-      <span>動画を好きなコマ数に分割</span>
+      <span>動画を好きなコマ数に分割（多コマ対応）</span>
     </div>
 
     <div class="header-actions">
@@ -430,7 +435,6 @@
 
   <div class="workspace">
     <aside class="sidebar">
-      <!-- 1. 動画読み込み -->
       <div class="panel-card">
         <div class="panel-title">
           <span>1. 動画ファイル</span>
@@ -441,11 +445,10 @@
           <small>MP4 / WebM / MOV などブラウザ再生対応動画</small>
         </div>
         <div class="video-preview-box">
-          <video id="videoPreview" controls muted playsinline></video>
+          <video id="videoPreview" controls muted playsinline preload="auto"></video>
         </div>
       </div>
 
-      <!-- 2. コマ数・切り出し設定 -->
       <div class="panel-card">
         <div class="panel-title">
           <span>2. コマ数・範囲設定</span>
@@ -453,10 +456,10 @@
 
         <div class="field">
           <div class="field-header">
-            <span>切り出すコマ数（枚数）</span>
-            <input type="number" id="frameCountNum" class="num-inline" min="1" max="300" step="1" value="12" />
+            <span>切り出すコマ数（1〜1000コマ）</span>
+            <input type="number" id="frameCountNum" class="num-inline" min="1" max="1000" step="1" value="240" />
           </div>
-          <input type="range" id="frameCountSlider" min="1" max="120" step="1" value="12" />
+          <input type="range" id="frameCountSlider" min="1" max="300" step="1" value="240" />
         </div>
 
         <div class="row-2col">
@@ -475,7 +478,10 @@
           <input type="number" id="outWidthInput" min="0" max="7680" step="1" value="0" />
         </div>
 
-        <button id="btnExtract" type="button" class="btn-primary" disabled>✂ 指定コマ数で切り出し</button>
+        <div class="row-2col">
+          <button id="btnExtract" type="button" class="btn-primary" disabled>✂ コマ切り出し開始</button>
+          <button id="btnStop" type="button" class="btn-danger" disabled>■ 中断</button>
+        </div>
 
         <div class="progress-bar-wrap">
           <div class="progress-bar-fill" id="progressFill"></div>
@@ -491,8 +497,8 @@
 
       <div class="frames-stage">
         <div class="empty-state" id="emptyState">
-          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">動画を選択して「指定コマ数で切り出し」を押してください</p>
-          <small>好きなコマ数（例: 5コマ、16コマ、30コマなど）を指定してフレーム画像を抽出できます</small>
+          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">動画を選択して「コマ切り出し開始」を押してください</p>
+          <small>240コマなどの多コマ切り出しも途中で止まらず最後まで抽出できます</small>
         </div>
         <div class="frames-grid" id="framesGrid" hidden></div>
       </div>
@@ -505,10 +511,10 @@
     (() => {
       let videoDuration = 0;
       let isExtracting = false;
-      // extractedFrames: { index, time, dataUrl, canvas }
+      let cancelRequested = false;
+      // extractedFrames: { index, time, blob, blobUrl }
       let extractedFrames = [];
 
-      // DOM要素
       const btnSelectVideo = document.getElementById("btnSelectVideo");
       const videoInput = document.getElementById("videoInput");
       const dropArea = document.getElementById("dropArea");
@@ -522,6 +528,7 @@
       const outWidthInput = document.getElementById("outWidthInput");
 
       const btnExtract = document.getElementById("btnExtract");
+      const btnStop = document.getElementById("btnStop");
       const progressFill = document.getElementById("progressFill");
 
       const imageFormat = document.getElementById("imageFormat");
@@ -541,6 +548,14 @@
         toastEl._timer = setTimeout(() => {
           toastEl.classList.remove("show");
         }, 2600);
+      }
+
+      function clearPreviousFrames() {
+        extractedFrames.forEach((f) => {
+          if (f.blobUrl) URL.revokeObjectURL(f.blobUrl);
+        });
+        extractedFrames = [];
+        framesGrid.innerHTML = "";
       }
 
       function getExtension() {
@@ -565,44 +580,56 @@
         videoMetaLabel.textContent = `${w}×${h} / ${videoDuration.toFixed(2)}s`;
 
         startTimeInput.value = "0";
-        startTimeInput.max = videoDuration.toFixed(2);
-        endTimeInput.value = videoDuration.toFixed(2);
-        endTimeInput.max = videoDuration.toFixed(2);
+        startTimeInput.max = videoDuration.toFixed(3);
+        endTimeInput.value = videoDuration.toFixed(3);
+        endTimeInput.max = videoDuration.toFixed(3);
 
         btnExtract.disabled = false;
       });
 
-      // 指定秒数へシーク完了を待つヘルパー
-      function seekToTime(videoEl, sec) {
-        return new Promise((resolve, reject) => {
-          const clamped = Math.max(0, Math.min(videoEl.duration || 0, sec));
-          if (Math.abs(videoEl.currentTime - clamped) < 0.001) {
+      // タイムアウト付きシーク（同じフレーム位置でseekedが来なくても止まらないようにする）
+      function seekToTimeSafe(videoEl, sec) {
+        return new Promise((resolve) => {
+          const maxT = Math.max(0, (videoEl.duration || 0) - 0.0001);
+          const clamped = Math.max(0, Math.min(maxT, sec));
+
+          // すでにほぼ同じ時刻にいる場合は即座に確定
+          if (Math.abs(videoEl.currentTime - clamped) < 0.0005 && videoEl.readyState >= 2) {
             resolve();
             return;
           }
-          const onSeeked = () => {
-            cleanup();
+
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            videoEl.removeEventListener("seeked", finish);
             resolve();
           };
-          const onError = (err) => {
-            cleanup();
-            reject(err);
-          };
-          const cleanup = () => {
-            videoEl.removeEventListener("seeked", onSeeked);
-            videoEl.removeEventListener("error", onError);
-          };
-          videoEl.addEventListener("seeked", onSeeked, { once: true });
-          videoEl.addEventListener("error", onError, { once: true });
-          videoEl.currentTime = clamped;
+
+          // 最大250msで必ず次へ進む（ブラウザのシーク無応答対策）
+          const timer = setTimeout(finish, 250);
+          videoEl.addEventListener("seeked", finish, { once: true });
+
+          try {
+            videoEl.currentTime = clamped;
+          } catch (_) {
+            finish();
+          }
         });
       }
 
-      // 指定コマ数でフレーム抽出
+      function canvasToBlobAsync(canvas, mime, quality) {
+        return new Promise((resolve) => {
+          canvas.toBlob((blob) => resolve(blob), mime, quality);
+        });
+      }
+
       async function extractFrames() {
         if (!videoPreview.src || videoDuration <= 0 || isExtracting) return;
 
-        const count = Math.max(1, Math.min(300, parseInt(frameCountNum.value, 10) || 1));
+        const count = Math.max(1, Math.min(1000, parseInt(frameCountNum.value, 10) || 1));
         frameCountNum.value = count;
 
         const startSec = Math.max(0, Math.min(videoDuration, parseFloat(startTimeInput.value) || 0));
@@ -616,69 +643,95 @@
         const targetH = Math.round((srcH / srcW) * targetW);
 
         isExtracting = true;
+        cancelRequested = false;
         btnExtract.disabled = true;
+        btnStop.disabled = false;
         btnDownloadAll.disabled = true;
         btnDownloadSheet.disabled = true;
         progressFill.style.width = "0%";
 
-        extractedFrames = [];
-        framesGrid.innerHTML = "";
+        clearPreviousFrames();
         emptyState.hidden = true;
         framesGrid.hidden = false;
 
-        const wasPaused = videoPreview.paused;
-        if (!wasPaused) videoPreview.pause();
+        if (!videoPreview.paused) videoPreview.pause();
 
         const mime = imageFormat.value;
         const intervalSec = count > 1 ? spanSec / (count - 1) : 0;
-        intervalBadge.textContent = count > 1 ? `${intervalSec.toFixed(3)} 秒ごと` : "1点のみ";
+        intervalBadge.textContent = count > 1 ? `${intervalSec.toFixed(4)} 秒ごと` : "1点のみ";
+
+        // 描画用の作業キャンバスは1つだけ使い回してメモリ消費を抑える
+        const workCanvas = document.createElement("canvas");
+        workCanvas.width = targetW;
+        workCanvas.height = targetH;
+        const workCtx = workCanvas.getContext("2d");
+
+        const fragmentBatchSize = 15;
+        let pendingFragment = document.createDocumentFragment();
 
         try {
           for (let i = 0; i < count; i++) {
+            if (cancelRequested) {
+              showToast(`中断しました（${extractedFrames.length} コマ抽出済み）`);
+              break;
+            }
+
             const t = count === 1 ? startSec : startSec + (spanSec * i) / (count - 1);
-            await seekToTime(videoPreview, t);
+            await seekToTimeSafe(videoPreview, t);
 
-            const capCanvas = document.createElement("canvas");
-            capCanvas.width = targetW;
-            capCanvas.height = targetH;
-            const capCtx = capCanvas.getContext("2d");
-            capCtx.drawImage(videoPreview, 0, 0, targetW, targetH);
+            workCtx.clearRect(0, 0, targetW, targetH);
+            workCtx.drawImage(videoPreview, 0, 0, targetW, targetH);
 
-            const dataUrl = capCanvas.toDataURL(mime, 0.92);
+            const blob = await canvasToBlobAsync(workCanvas, mime, 0.9);
+            if (!blob) continue;
+
+            const blobUrl = URL.createObjectURL(blob);
             const frameObj = {
               index: i + 1,
               time: t,
-              dataUrl,
-              canvas: capCanvas
+              blob,
+              blobUrl
             };
             extractedFrames.push(frameObj);
-            appendFrameCard(frameObj);
+            pendingFragment.appendChild(createFrameCard(frameObj));
 
-            progressFill.style.width = `${Math.round(((i + 1) / count) * 100)}%`;
-            extractedCountBadge.textContent = `${extractedFrames.length} / ${count} コマ`;
+            // 一定枚数ごとにDOM追加＆UIスレッド解放
+            if ((i + 1) % fragmentBatchSize === 0 || i === count - 1) {
+              framesGrid.appendChild(pendingFragment);
+              pendingFragment = document.createDocumentFragment();
+              progressFill.style.width = `${Math.round(((i + 1) / count) * 100)}%`;
+              extractedCountBadge.textContent = `${extractedFrames.length} / ${count} コマ`;
+              await new Promise((r) => setTimeout(r, 0));
+            }
           }
 
-          btnDownloadAll.disabled = false;
-          btnDownloadSheet.disabled = false;
-          showToast(`${extractedFrames.length} コマの抽出が完了しました！`);
+          if (extractedFrames.length > 0) {
+            btnDownloadAll.disabled = false;
+            btnDownloadSheet.disabled = false;
+            if (!cancelRequested) {
+              showToast(`${extractedFrames.length} コマの抽出が完了しました！`);
+            }
+          }
         } catch (err) {
           console.error(err);
           showToast("フレーム抽出中にエラーが発生しました");
         } finally {
           isExtracting = false;
           btnExtract.disabled = false;
+          btnStop.disabled = true;
         }
       }
 
-      function appendFrameCard(frameObj) {
+      function createFrameCard(frameObj) {
         const ext = getExtension();
-        const padIndex = String(frameObj.index).padStart(3, "0");
+        const padIndex = String(frameObj.index).padStart(4, "0");
 
         const card = document.createElement("div");
         card.className = "frame-card";
 
         const img = document.createElement("img");
-        img.src = frameObj.dataUrl;
+        img.src = frameObj.blobUrl;
+        img.loading = "lazy";
         img.alt = `Frame ${frameObj.index}`;
 
         const body = document.createElement("div");
@@ -688,7 +741,7 @@
         meta.className = "frame-meta";
         meta.innerHTML = `
           <span class="frame-num">#${frameObj.index}</span>
-          <span class="frame-time">${frameObj.time.toFixed(2)}s</span>
+          <span class="frame-time">${frameObj.time.toFixed(3)}s</span>
         `;
 
         const btnSave = document.createElement("button");
@@ -696,73 +749,84 @@
         btnSave.className = "btn-save-one";
         btnSave.textContent = "保存";
         btnSave.addEventListener("click", () => {
-          triggerDownload(frameObj.dataUrl, `frame_${padIndex}.${ext}`);
+          triggerDownload(frameObj.blobUrl, `frame_${padIndex}.${ext}`);
         });
 
         body.appendChild(meta);
         body.appendChild(btnSave);
         card.appendChild(img);
         card.appendChild(body);
-        framesGrid.appendChild(card);
+        return card;
       }
 
-      function triggerDownload(dataUrl, filename) {
+      function triggerDownload(url, filename) {
         const a = document.createElement("a");
-        a.href = dataUrl;
+        a.href = url;
         a.download = filename;
         a.click();
       }
 
-      // 全コマ順次ダウンロード
       async function downloadAllFrames() {
         if (extractedFrames.length === 0) return;
         const ext = getExtension();
-        showToast(`${extractedFrames.length} 枚の画像をダウンロード中...`);
+        showToast(`${extractedFrames.length} 枚の画像を順次ダウンロードします...`);
 
         for (let i = 0; i < extractedFrames.length; i++) {
           const f = extractedFrames[i];
-          const pad = String(f.index).padStart(3, "0");
-          triggerDownload(f.dataUrl, `frame_${pad}.${ext}`);
-          await new Promise((r) => setTimeout(r, 120));
+          const pad = String(f.index).padStart(4, "0");
+          triggerDownload(f.blobUrl, `frame_${pad}.${ext}`);
+          await new Promise((r) => setTimeout(r, 90));
         }
       }
 
-      // 全コマを1枚のグリッドシートにして保存
-      function downloadSpriteSheet() {
+      async function downloadSpriteSheet() {
         if (extractedFrames.length === 0) return;
         const total = extractedFrames.length;
         const cols = Math.ceil(Math.sqrt(total));
         const rows = Math.ceil(total / cols);
 
-        const fw = extractedFrames[0].canvas.width;
-        const fh = extractedFrames[0].canvas.height;
+        const firstBmp = await createImageBitmap(extractedFrames[0].blob);
+        const fw = firstBmp.width;
+        const fh = firstBmp.height;
+        firstBmp.close();
+
+        // 巨大キャンバス上限を超える場合は自動縮小
+        const maxDim = 16384;
+        const scale = Math.min(1, maxDim / (fw * cols), maxDim / (fh * rows));
+        const drawW = Math.max(1, Math.floor(fw * scale));
+        const drawH = Math.max(1, Math.floor(fh * scale));
 
         const sheetCanvas = document.createElement("canvas");
-        sheetCanvas.width = fw * cols;
-        sheetCanvas.height = fh * rows;
+        sheetCanvas.width = drawW * cols;
+        sheetCanvas.height = drawH * rows;
         const sctx = sheetCanvas.getContext("2d");
 
-        extractedFrames.forEach((f, idx) => {
+        for (let idx = 0; idx < total; idx++) {
+          const bmp = await createImageBitmap(extractedFrames[idx].blob);
           const c = idx % cols;
           const r = Math.floor(idx / cols);
-          sctx.drawImage(f.canvas, c * fw, r * fh, fw, fh);
-        });
+          sctx.drawImage(bmp, c * drawW, r * drawH, drawW, drawH);
+          bmp.close();
+        }
 
         const mime = imageFormat.value;
         const ext = getExtension();
-        const url = sheetCanvas.toDataURL(mime, 0.92);
+        const sheetBlob = await canvasToBlobAsync(sheetCanvas, mime, 0.9);
+        if (!sheetBlob) return;
+
+        const url = URL.createObjectURL(sheetBlob);
         triggerDownload(url, `spritesheet_${total}frames_${cols}x${rows}.${ext}`);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
         showToast(`1枚のシート（${cols}×${rows}）として保存しました`);
       }
 
-      // コマ数スライダー＆数値連動
       frameCountSlider.addEventListener("input", (e) => {
         frameCountNum.value = e.target.value;
       });
       frameCountNum.addEventListener("input", (e) => {
         const v = parseInt(e.target.value, 10);
         if (!isNaN(v)) {
-          frameCountSlider.value = Math.min(120, Math.max(1, v));
+          frameCountSlider.value = Math.min(300, Math.max(1, v));
         }
       });
 
@@ -801,6 +865,9 @@
       });
 
       btnExtract.addEventListener("click", extractFrames);
+      btnStop.addEventListener("click", () => {
+        cancelRequested = true;
+      });
       btnDownloadAll.addEventListener("click", downloadAllFrames);
       btnDownloadSheet.addEventListener("click", downloadSpriteSheet);
     })();
