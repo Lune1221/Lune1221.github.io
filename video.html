@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video Frame Splitter — 動画を好きなコマ数に切り出し</title>
+  <style>
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #161922;
+      --bg-panel: #1c202c;
+      --bg-input: #0d1017;
+      --border-color: #2e3448;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.dragging-over::after {
+      content: "ここに動画ファイルをドロップして読み込み";
+      position: fixed;
+      inset: 12px;
+      background: rgba(99, 102, 241, 0.2);
+      border: 3px dashed #818cf8;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #fff;
+      z-index: 9999;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .brand span {
+      font-size: 0.75rem;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      background: #232838;
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #052e16;
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      min-height: calc(100vh - 57px);
+    }
+
+    .sidebar {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .panel-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drop-area {
+      border: 2px dashed var(--border-color);
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(15, 17, 23, 0.5);
+      transition: all 0.15s ease;
+    }
+
+    .drop-area:hover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.1);
+    }
+
+    .drop-area p {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+
+    .drop-area small {
+      font-size: 0.73rem;
+      color: var(--text-secondary);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    input[type="number"], select {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.8rem;
+      width: 100%;
+    }
+
+    input[type="number"] {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .num-inline {
+      width: 72px !important;
+      padding: 2px 5px !important;
+      text-align: right;
+      font-size: 0.76rem !important;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .video-preview-box {
+      background: #090b10;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    video {
+      width: 100%;
+      max-height: 190px;
+      display: block;
+      background: #000;
+    }
+
+    .progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: var(--bg-input);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.12s ease;
+    }
+
+    /* 右側コマ一覧 */
+    .frames-pane {
+      display: flex;
+      flex-direction: column;
+      background: #0b0d12;
+      overflow: hidden;
+    }
+
+    .info-bar {
+      background: rgba(22, 25, 34, 0.92);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .info-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #38bdf8;
+    }
+
+    .frames-stage {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .empty-state {
+      height: 100%;
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      border: 2px dashed var(--border-color);
+      border-radius: 14px;
+      background: rgba(22, 25, 34, 0.5);
+      padding: 24px;
+      text-align: center;
+    }
+
+    .frames-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+    }
+
+    .frame-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .frame-card img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: contain;
+      background: #090b10;
+      display: block;
+    }
+
+    .frame-card-body {
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.75rem;
+    }
+
+    .frame-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .frame-num {
+      font-weight: 700;
+      color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .frame-time {
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.7rem;
+    }
+
+    .btn-save-one {
+      padding: 4px 9px;
+      font-size: 0.73rem;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      z-index: 2000;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.22s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>Video Frame Splitter</h1>
+      <span>動画を好きなコマ数に分割</span>
+    </div>
+
+    <div class="header-actions">
+      <button id="btnSelectVideo" type="button" class="btn-primary">＋ 動画を選択</button>
+      <input type="file" id="videoInput" accept="video/*" hidden />
+
+      <select id="imageFormat" style="width: auto;">
+        <option value="image/png">PNG形式</option>
+        <option value="image/jpeg">JPEG形式</option>
+        <option value="image/webp">WebP形式</option>
+      </select>
+
+      <button id="btnDownloadAll" type="button" class="btn-success" disabled>⬇ 全コマ一括保存</button>
+      <button id="btnDownloadSheet" type="button" disabled>▦ 1枚に並べて保存</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <!-- 1. 動画読み込み -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>1. 動画ファイル</span>
+          <span id="videoMetaLabel" style="font-weight:400; color:#94a3b8;">未選択</span>
+        </div>
+        <div class="drop-area" id="dropArea">
+          <p>クリックまたはドラッグ＆ドロップ</p>
+          <small>MP4 / WebM / MOV などブラウザ再生対応動画</small>
+        </div>
+        <div class="video-preview-box">
+          <video id="videoPreview" controls muted playsinline></video>
+        </div>
+      </div>
+
+      <!-- 2. コマ数・切り出し設定 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>2. コマ数・範囲設定</span>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>切り出すコマ数（枚数）</span>
+            <input type="number" id="frameCountNum" class="num-inline" min="1" max="300" step="1" value="12" />
+          </div>
+          <input type="range" id="frameCountSlider" min="1" max="120" step="1" value="12" />
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>開始時間（秒）</span>
+            <input type="number" id="startTimeInput" min="0" step="0.01" value="0" />
+          </div>
+          <div class="field">
+            <span>終了時間（秒）</span>
+            <input type="number" id="endTimeInput" min="0" step="0.01" value="0" />
+          </div>
+        </div>
+
+        <div class="field">
+          <span>出力横幅（0で元動画サイズ）</span>
+          <input type="number" id="outWidthInput" min="0" max="7680" step="1" value="0" />
+        </div>
+
+        <button id="btnExtract" type="button" class="btn-primary" disabled>✂ 指定コマ数で切り出し</button>
+
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" id="progressFill"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="frames-pane">
+      <div class="info-bar">
+        <span>抽出コマ数: <strong class="info-badge" id="extractedCountBadge">0 コマ</strong></span>
+        <span>コマ間隔: <strong class="info-badge" id="intervalBadge">-</strong></span>
+      </div>
+
+      <div class="frames-stage">
+        <div class="empty-state" id="emptyState">
+          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">動画を選択して「指定コマ数で切り出し」を押してください</p>
+          <small>好きなコマ数（例: 5コマ、16コマ、30コマなど）を指定してフレーム画像を抽出できます</small>
+        </div>
+        <div class="frames-grid" id="framesGrid" hidden></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      let videoDuration = 0;
+      let isExtracting = false;
+      // extractedFrames: { index, time, dataUrl, canvas }
+      let extractedFrames = [];
+
+      // DOM要素
+      const btnSelectVideo = document.getElementById("btnSelectVideo");
+      const videoInput = document.getElementById("videoInput");
+      const dropArea = document.getElementById("dropArea");
+      const videoPreview = document.getElementById("videoPreview");
+      const videoMetaLabel = document.getElementById("videoMetaLabel");
+
+      const frameCountNum = document.getElementById("frameCountNum");
+      const frameCountSlider = document.getElementById("frameCountSlider");
+      const startTimeInput = document.getElementById("startTimeInput");
+      const endTimeInput = document.getElementById("endTimeInput");
+      const outWidthInput = document.getElementById("outWidthInput");
+
+      const btnExtract = document.getElementById("btnExtract");
+      const progressFill = document.getElementById("progressFill");
+
+      const imageFormat = document.getElementById("imageFormat");
+      const btnDownloadAll = document.getElementById("btnDownloadAll");
+      const btnDownloadSheet = document.getElementById("btnDownloadSheet");
+
+      const extractedCountBadge = document.getElementById("extractedCountBadge");
+      const intervalBadge = document.getElementById("intervalBadge");
+      const emptyState = document.getElementById("emptyState");
+      const framesGrid = document.getElementById("framesGrid");
+      const toastEl = document.getElementById("toast");
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastEl._timer);
+        toastEl._timer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 2600);
+      }
+
+      function getExtension() {
+        const mime = imageFormat.value;
+        if (mime === "image/jpeg") return "jpg";
+        if (mime === "image/webp") return "webp";
+        return "png";
+      }
+
+      function loadVideoFile(file) {
+        if (!file || !file.type.startsWith("video/")) return;
+        const url = URL.createObjectURL(file);
+        videoPreview.src = url;
+        videoPreview.load();
+        showToast(`動画を読み込み中: ${file.name}`);
+      }
+
+      videoPreview.addEventListener("loadedmetadata", () => {
+        videoDuration = videoPreview.duration || 0;
+        const w = videoPreview.videoWidth || 0;
+        const h = videoPreview.videoHeight || 0;
+        videoMetaLabel.textContent = `${w}×${h} / ${videoDuration.toFixed(2)}s`;
+
+        startTimeInput.value = "0";
+        startTimeInput.max = videoDuration.toFixed(2);
+        endTimeInput.value = videoDuration.toFixed(2);
+        endTimeInput.max = videoDuration.toFixed(2);
+
+        btnExtract.disabled = false;
+      });
+
+      // 指定秒数へシーク完了を待つヘルパー
+      function seekToTime(videoEl, sec) {
+        return new Promise((resolve, reject) => {
+          const clamped = Math.max(0, Math.min(videoEl.duration || 0, sec));
+          if (Math.abs(videoEl.currentTime - clamped) < 0.001) {
+            resolve();
+            return;
+          }
+          const onSeeked = () => {
+            cleanup();
+            resolve();
+          };
+          const onError = (err) => {
+            cleanup();
+            reject(err);
+          };
+          const cleanup = () => {
+            videoEl.removeEventListener("seeked", onSeeked);
+            videoEl.removeEventListener("error", onError);
+          };
+          videoEl.addEventListener("seeked", onSeeked, { once: true });
+          videoEl.addEventListener("error", onError, { once: true });
+          videoEl.currentTime = clamped;
+        });
+      }
+
+      // 指定コマ数でフレーム抽出
+      async function extractFrames() {
+        if (!videoPreview.src || videoDuration <= 0 || isExtracting) return;
+
+        const count = Math.max(1, Math.min(300, parseInt(frameCountNum.value, 10) || 1));
+        frameCountNum.value = count;
+
+        const startSec = Math.max(0, Math.min(videoDuration, parseFloat(startTimeInput.value) || 0));
+        const endSec = Math.max(startSec, Math.min(videoDuration, parseFloat(endTimeInput.value) || videoDuration));
+        const spanSec = endSec - startSec;
+
+        const srcW = videoPreview.videoWidth || 640;
+        const srcH = videoPreview.videoHeight || 360;
+        const customW = parseInt(outWidthInput.value, 10) || 0;
+        const targetW = customW > 0 ? customW : srcW;
+        const targetH = Math.round((srcH / srcW) * targetW);
+
+        isExtracting = true;
+        btnExtract.disabled = true;
+        btnDownloadAll.disabled = true;
+        btnDownloadSheet.disabled = true;
+        progressFill.style.width = "0%";
+
+        extractedFrames = [];
+        framesGrid.innerHTML = "";
+        emptyState.hidden = true;
+        framesGrid.hidden = false;
+
+        const wasPaused = videoPreview.paused;
+        if (!wasPaused) videoPreview.pause();
+
+        const mime = imageFormat.value;
+        const intervalSec = count > 1 ? spanSec / (count - 1) : 0;
+        intervalBadge.textContent = count > 1 ? `${intervalSec.toFixed(3)} 秒ごと` : "1点のみ";
+
+        try {
+          for (let i = 0; i < count; i++) {
+            const t = count === 1 ? startSec : startSec + (spanSec * i) / (count - 1);
+            await seekToTime(videoPreview, t);
+
+            const capCanvas = document.createElement("canvas");
+            capCanvas.width = targetW;
+            capCanvas.height = targetH;
+            const capCtx = capCanvas.getContext("2d");
+            capCtx.drawImage(videoPreview, 0, 0, targetW, targetH);
+
+            const dataUrl = capCanvas.toDataURL(mime, 0.92);
+            const frameObj = {
+              index: i + 1,
+              time: t,
+              dataUrl,
+              canvas: capCanvas
+            };
+            extractedFrames.push(frameObj);
+            appendFrameCard(frameObj);
+
+            progressFill.style.width = `${Math.round(((i + 1) / count) * 100)}%`;
+            extractedCountBadge.textContent = `${extractedFrames.length} / ${count} コマ`;
+          }
+
+          btnDownloadAll.disabled = false;
+          btnDownloadSheet.disabled = false;
+          showToast(`${extractedFrames.length} コマの抽出が完了しました！`);
+        } catch (err) {
+          console.error(err);
+          showToast("フレーム抽出中にエラーが発生しました");
+        } finally {
+          isExtracting = false;
+          btnExtract.disabled = false;
+        }
+      }
+
+      function appendFrameCard(frameObj) {
+        const ext = getExtension();
+        const padIndex = String(frameObj.index).padStart(3, "0");
+
+        const card = document.createElement("div");
+        card.className = "frame-card";
+
+        const img = document.createElement("img");
+        img.src = frameObj.dataUrl;
+        img.alt = `Frame ${frameObj.index}`;
+
+        const body = document.createElement("div");
+        body.className = "frame-card-body";
+
+        const meta = document.createElement("div");
+        meta.className = "frame-meta";
+        meta.innerHTML = `
+          <span class="frame-num">#${frameObj.index}</span>
+          <span class="frame-time">${frameObj.time.toFixed(2)}s</span>
+        `;
+
+        const btnSave = document.createElement("button");
+        btnSave.type = "button";
+        btnSave.className = "btn-save-one";
+        btnSave.textContent = "保存";
+        btnSave.addEventListener("click", () => {
+          triggerDownload(frameObj.dataUrl, `frame_${padIndex}.${ext}`);
+        });
+
+        body.appendChild(meta);
+        body.appendChild(btnSave);
+        card.appendChild(img);
+        card.appendChild(body);
+        framesGrid.appendChild(card);
+      }
+
+      function triggerDownload(dataUrl, filename) {
+        const a = document.createElement("a");
+        a.href = dataUrl;
+        a.download = filename;
+        a.click();
+      }
+
+      // 全コマ順次ダウンロード
+      async function downloadAllFrames() {
+        if (extractedFrames.length === 0) return;
+        const ext = getExtension();
+        showToast(`${extractedFrames.length} 枚の画像をダウンロード中...`);
+
+        for (let i = 0; i < extractedFrames.length; i++) {
+          const f = extractedFrames[i];
+          const pad = String(f.index).padStart(3, "0");
+          triggerDownload(f.dataUrl, `frame_${pad}.${ext}`);
+          await new Promise((r) => setTimeout(r, 120));
+        }
+      }
+
+      // 全コマを1枚のグリッドシートにして保存
+      function downloadSpriteSheet() {
+        if (extractedFrames.length === 0) return;
+        const total = extractedFrames.length;
+        const cols = Math.ceil(Math.sqrt(total));
+        const rows = Math.ceil(total / cols);
+
+        const fw = extractedFrames[0].canvas.width;
+        const fh = extractedFrames[0].canvas.height;
+
+        const sheetCanvas = document.createElement("canvas");
+        sheetCanvas.width = fw * cols;
+        sheetCanvas.height = fh * rows;
+        const sctx = sheetCanvas.getContext("2d");
+
+        extractedFrames.forEach((f, idx) => {
+          const c = idx % cols;
+          const r = Math.floor(idx / cols);
+          sctx.drawImage(f.canvas, c * fw, r * fh, fw, fh);
+        });
+
+        const mime = imageFormat.value;
+        const ext = getExtension();
+        const url = sheetCanvas.toDataURL(mime, 0.92);
+        triggerDownload(url, `spritesheet_${total}frames_${cols}x${rows}.${ext}`);
+        showToast(`1枚のシート（${cols}×${rows}）として保存しました`);
+      }
+
+      // コマ数スライダー＆数値連動
+      frameCountSlider.addEventListener("input", (e) => {
+        frameCountNum.value = e.target.value;
+      });
+      frameCountNum.addEventListener("input", (e) => {
+        const v = parseInt(e.target.value, 10);
+        if (!isNaN(v)) {
+          frameCountSlider.value = Math.min(120, Math.max(1, v));
+        }
+      });
+
+      btnSelectVideo.addEventListener("click", () => videoInput.click());
+      dropArea.addEventListener("click", () => videoInput.click());
+
+      videoInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          loadVideoFile(e.target.files[0]);
+        }
+        videoInput.value = "";
+      });
+
+      let dragCounter = 0;
+      window.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragCounter++;
+        document.body.classList.add("dragging-over");
+      });
+      window.addEventListener("dragover", (e) => e.preventDefault());
+      window.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          document.body.classList.remove("dragging-over");
+        }
+      });
+      window.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        document.body.classList.remove("dragging-over");
+        if (e.dataTransfer && e.dataTransfer.files[0]) {
+          loadVideoFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      btnExtract.addEventListener("click", extractFrames);
+      btnDownloadAll.addEventListener("click", downloadAllFrames);
+      btnDownloadSheet.addEventListener("click", downloadSpriteSheet);
+    })();
+  </script>
+</body>
+</html>
