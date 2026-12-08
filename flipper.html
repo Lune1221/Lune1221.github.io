@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sequence Number Flipper — 連番ファイル名自動変換＆ZIP保存</title>
+  <style>
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #161922;
+      --bg-panel: #1c202c;
+      --bg-input: #0d1017;
+      --border-color: #2e3448;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .brand span {
+      font-size: 0.75rem;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      background: #232838;
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #052e16;
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      min-height: calc(100vh - 57px);
+    }
+
+    .sidebar {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .panel-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    input[type="text"], select {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.8rem;
+      width: 100%;
+    }
+
+    .main-pane {
+      display: flex;
+      flex-direction: column;
+      background: #0b0d12;
+      overflow: hidden;
+    }
+
+    .info-bar {
+      background: rgba(22, 25, 34, 0.92);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .info-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #38bdf8;
+    }
+
+    .list-stage {
+      flex: 1;
+      padding: 16px 18px;
+      overflow-y: auto;
+    }
+
+    .empty-state {
+      height: 100%;
+      min-height: 320px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      border: 2px dashed var(--border-color);
+      border-radius: 14px;
+      background: rgba(22, 25, 34, 0.5);
+      padding: 24px;
+      text-align: center;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-color);
+      text-align: left;
+    }
+
+    th {
+      background: var(--bg-secondary);
+      color: #cbd5e1;
+      position: sticky;
+      top: 0;
+    }
+
+    .arrow-cell {
+      color: #38bdf8;
+      font-weight: 700;
+      width: 36px;
+      text-align: center;
+    }
+
+    .new-name {
+      color: #34d399;
+      font-weight: 700;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      z-index: 2000;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.22s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>Sequence Number Flipper</h1>
+      <span>連番自動変換＆フォルダ/ZIP保存</span>
+    </div>
+
+    <div class="header-actions">
+      <button id="btnSelectFolder" type="button" class="btn-primary">📁 フォルダを選択</button>
+      <button id="btnSelectZip" type="button" class="btn-primary">📦 ZIPを選択</button>
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
+      <input type="file" id="zipInput" accept=".zip,application/zip" multiple hidden />
+
+      <button id="btnDownloadZip" type="button" class="btn-success" disabled>⬇ 変換後をZIP（フォルダ）保存</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>1. 連番変換ルール</span>
+        </div>
+
+        <div class="field">
+          <span>数字の変換方法</span>
+          <select id="modeSelect">
+            <option value="swap_pair">奇数⇄偶数ペア反転（0001→0000 / 0026→0027）</option>
+            <option value="minus_one">すべて -1（0001→0000 / 0026→0025）</option>
+            <option value="plus_one">すべて +1（0001→0002 / 0026→0027）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <span>ZIP内の格納フォルダ名</span>
+          <input type="text" id="outFolderInput" value="frames_converted" />
+        </div>
+
+        <small style="font-size:0.72rem; color:var(--text-secondary); line-height:1.45;">
+          ・末尾またはアンダースコア後の連番（例: <code>frame_0001.png</code>, <code>0026.jpg</code>）を桁数（0埋め）を保ったまま自動変換します。
+        </small>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <div class="info-bar">
+        <span>対象ファイル数: <strong class="info-badge" id="fileCountBadge">0 件</strong></span>
+        <span>変換済み連番数: <strong class="info-badge" id="convertedCountBadge">0 件</strong></span>
+      </div>
+
+      <div class="list-stage">
+        <div class="empty-state" id="emptyState">
+          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">「フォルダを選択」または「ZIPを選択」してください</p>
+          <small>中のファイル名を見て連番を自動変換し、フォルダ入りZIPとしてダウンロードできます</small>
+        </div>
+
+        <table id="resultTable" hidden>
+          <thead>
+            <tr>
+              <th>元ファイル名</th>
+              <th></th>
+              <th>変換後ファイル名</th>
+            </tr>
+          </thead>
+          <tbody id="resultTbody"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      // items: { relPath, folder, originalName, bytes }
+      let loadedItems = [];
+
+      const btnSelectFolder = document.getElementById("btnSelectFolder");
+      const btnSelectZip = document.getElementById("btnSelectZip");
+      const folderInput = document.getElementById("folderInput");
+      const zipInput = document.getElementById("zipInput");
+
+      const modeSelect = document.getElementById("modeSelect");
+      const outFolderInput = document.getElementById("outFolderInput");
+      const btnDownloadZip = document.getElementById("btnDownloadZip");
+
+      const fileCountBadge = document.getElementById("fileCountBadge");
+      const convertedCountBadge = document.getElementById("convertedCountBadge");
+      const emptyState = document.getElementById("emptyState");
+      const resultTable = document.getElementById("resultTable");
+      const resultTbody = document.getElementById("resultTbody");
+      const toastEl = document.getElementById("toast");
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastEl._timer);
+        toastEl._timer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 2500);
+      }
+
+      // ファイル名末尾の連番（例: frame_0001.png -> 0001, 0026.png -> 0026）を変換
+      function transformFilename(fileName, mode) {
+        const dotIdx = fileName.lastIndexOf(".");
+        const stem = dotIdx > 0 ? fileName.slice(0, dotIdx) : fileName;
+        const ext = dotIdx > 0 ? fileName.slice(dotIdx) : "";
+
+        const match = stem.match(/^(.*?)(\d+)$/);
+        if (!match) {
+          return { newName: fileName, changed: false };
+        }
+
+        const prefix = match[1];
+        const digitsStr = match[2];
+        const padLen = digitsStr.length;
+        const num = parseInt(digitsStr, 10);
+
+        let nextNum = num;
+        if (mode === "swap_pair") {
+          // 奇数(1,3,5...) -> -1 (0,2,4...), 偶数(0,2,26...) -> +1 (1,3,27...)
+          nextNum = (num % 2 === 1) ? Math.max(0, num - 1) : num + 1;
+        } else if (mode === "minus_one") {
+          nextNum = Math.max(0, num - 1);
+        } else if (mode === "plus_one") {
+          nextNum = num + 1;
+        }
+
+        const nextDigitsStr = String(nextNum).padStart(padLen, "0");
+        const newName = `${prefix}${nextDigitsStr}${ext}`;
+        return { newName, changed: newName !== fileName };
+      }
+
+      function renderPreviewTable() {
+        const mode = modeSelect.value;
+        resultTbody.innerHTML = "";
+
+        if (loadedItems.length === 0) {
+          emptyState.hidden = false;
+          resultTable.hidden = true;
+          btnDownloadZip.disabled = true;
+          fileCountBadge.textContent = "0 件";
+          convertedCountBadge.textContent = "0 件";
+          return;
+        }
+
+        emptyState.hidden = true;
+        resultTable.hidden = false;
+        btnDownloadZip.disabled = false;
+
+        let changedCount = 0;
+        const frag = document.createDocumentFragment();
+
+        loadedItems.forEach((item) => {
+          const { newName, changed } = transformFilename(item.originalName, mode);
+          item.convertedName = newName;
+          if (changed) changedCount++;
+
+          const tr = document.createElement("tr");
+
+          const tdOrig = document.createElement("td");
+          tdOrig.textContent = item.relPath;
+
+          const tdArrow = document.createElement("td");
+          tdArrow.className = "arrow-cell";
+          tdArrow.textContent = "→";
+
+          const tdNew = document.createElement("td");
+          tdNew.className = changed ? "new-name" : "";
+          const outFolder = (outFolderInput.value || "frames_converted").trim().replace(/[\\/:*?"<>|]/g, "_") || "frames_converted";
+          const subPrefix = item.folder ? `${item.folder}/` : "";
+          tdNew.textContent = `${outFolder}/${subPrefix}${newName}`;
+
+          tr.appendChild(tdOrig);
+          tr.appendChild(tdArrow);
+          tr.appendChild(tdNew);
+          frag.appendChild(tr);
+        });
+
+        resultTbody.appendChild(frag);
+        fileCountBadge.textContent = `${loadedItems.length} 件`;
+        convertedCountBadge.textContent = `${changedCount} 件`;
+      }
+
+      // フォルダ選択読み込み
+      async function handleFolderSelection(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        loadedItems = [];
+        for (const f of files) {
+          const rel = f.webkitRelativePath || f.name;
+          const parts = rel.split("/");
+          const fileName = parts[parts.length - 1];
+          const folder = parts.length > 1 ? parts.slice(1, -1).join("/") : "";
+          const buf = await f.arrayBuffer();
+          loadedItems.push({
+            relPath: rel,
+            folder,
+            originalName: fileName,
+            bytes: new Uint8Array(buf)
+          });
+        }
+
+        loadedItems.sort((a, b) =>
+          a.relPath.localeCompare(b.relPath, undefined, { numeric: true, sensitivity: "base" })
+        );
+        renderPreviewTable();
+        showToast(`${loadedItems.length}件のファイルを読み込みました`);
+      }
+
+      // ZIP選択読み込み（Store=0 / Deflate=8 対応、中のフォルダ階層も保持）
+      async function handleZipSelection(fileList) {
+        const zips = Array.from(fileList || []);
+        if (zips.length === 0) return;
+
+        loadedItems = [];
+        const decoder = new TextDecoder("utf-8");
+
+        for (const zipFile of zips) {
+          const buffer = await zipFile.arrayBuffer();
+          const view = new DataView(buffer);
+          const bytes = new Uint8Array(buffer);
+
+          let eocdOffset = -1;
+          for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+            if (view.getUint32(i, true) === 0x06054b50) {
+              eocdOffset = i;
+              break;
+            }
+          }
+          if (eocdOffset === -1) {
+            showToast(`${zipFile.name} は有効なZIPではありません`);
+            continue;
+          }
+
+          const totalEntries = view.getUint16(eocdOffset + 10, true);
+          let cdOffset = view.getUint32(eocdOffset + 16, true);
+
+          for (let i = 0; i < totalEntries; i++) {
+            if (cdOffset + 46 > bytes.length) break;
+            if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+
+            const method = view.getUint16(cdOffset + 10, true);
+            const compSize = view.getUint32(cdOffset + 20, true);
+            const nameLen = view.getUint16(cdOffset + 28, true);
+            const extraLen = view.getUint16(cdOffset + 30, true);
+            const commentLen = view.getUint16(cdOffset + 32, true);
+            const localHeaderOffset = view.getUint32(cdOffset + 42, true);
+
+            const fullPath = decoder.decode(bytes.slice(cdOffset + 46, cdOffset + 46 + nameLen));
+            cdOffset += 46 + nameLen + extraLen + commentLen;
+
+            if (fullPath.endsWith("/") || fullPath.startsWith("__MACOSX/")) continue;
+
+            const parts = fullPath.split("/");
+            const fileName = parts[parts.length - 1];
+            const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+
+            const lNameLen = view.getUint16(localHeaderOffset + 26, true);
+            const lExtraLen = view.getUint16(localHeaderOffset + 28, true);
+            const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+            const compData = bytes.slice(dataStart, dataStart + compSize);
+
+            let rawBytes = null;
+            if (method === 0) {
+              rawBytes = compData;
+            } else if (method === 8 && typeof DecompressionStream !== "undefined") {
+              const ds = new DecompressionStream("deflate-raw");
+              const writer = ds.writable.getWriter();
+              writer.write(compData);
+              writer.close();
+              const decompBuf = await new Response(ds.readable).arrayBuffer();
+              rawBytes = new Uint8Array(decompBuf);
+            }
+
+            if (rawBytes) {
+              loadedItems.push({
+                relPath: fullPath,
+                folder,
+                originalName: fileName,
+                bytes: rawBytes
+              });
+            }
+          }
+        }
+
+        loadedItems.sort((a, b) =>
+          a.relPath.localeCompare(b.relPath, undefined, { numeric: true, sensitivity: "base" })
+        );
+        renderPreviewTable();
+        showToast(`ZIPから ${loadedItems.length} 件のファイルを読み込みました`);
+      }
+
+      // CRC32＆ZIPバイナリ生成（フォルダエントリ＋変換後ファイル）
+      const crcTable = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function calcCrc32(uint8) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < uint8.length; i++) {
+          crc = crcTable[(crc ^ uint8[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      async function buildZipBlob(entries) {
+        const encoder = new TextEncoder();
+        const blobParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          const nameBytes = encoder.encode(entry.name);
+          const dataBytes = entry.data || new Uint8Array(0);
+          const crc = entry.isDir ? 0 : calcCrc32(dataBytes);
+          const size = entry.isDir ? 0 : dataBytes.length;
+
+          const localHeader = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(localHeader.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true);
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0x0021, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, size, true);
+          lv.setUint32(22, size, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          localHeader.set(nameBytes, 30);
+
+          blobParts.push(localHeader);
+          if (!entry.isDir && dataBytes.length > 0) {
+            blobParts.push(dataBytes);
+          }
+
+          const centralHeader = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(centralHeader.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0x0021, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, size, true);
+          cv.setUint32(24, size, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, entry.isDir ? 0x10 : 0, true);
+          cv.setUint32(42, offset, true);
+          centralHeader.set(nameBytes, 46);
+          centralParts.push(centralHeader);
+
+          offset += localHeader.length + (entry.isDir ? 0 : dataBytes.length);
+        }
+
+        const centralSize = centralParts.reduce((acc, p) => acc + p.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...blobParts, ...centralParts, eocd], { type: "application/zip" });
+      }
+
+      async function downloadConvertedZip() {
+        if (loadedItems.length === 0) return;
+
+        const outFolder = (outFolderInput.value || "frames_converted")
+          .trim()
+          .replace(/[\\/:*?"<>|]/g, "_") || "frames_converted";
+
+        const dirSet = new Set([`${outFolder}/`]);
+        const fileEntries = [];
+
+        for (const item of loadedItems) {
+          const { newName } = transformFilename(item.originalName, modeSelect.value);
+          const subPath = item.folder ? `${outFolder}/${item.folder}/` : `${outFolder}/`;
+
+          const pathParts = subPath.split("/").filter(Boolean);
+          let acc = "";
+          for (const p of pathParts) {
+            acc += `${p}/`;
+            dirSet.add(acc);
+          }
+
+          fileEntries.push({
+            name: `${subPath}${newName}`,
+            isDir: false,
+            data: item.bytes
+          });
+        }
+
+        const zipEntries = [
+          ...Array.from(dirSet).map((d) => ({ name: d, isDir: true, data: new Uint8Array(0) })),
+          ...fileEntries
+        ];
+
+        const zipBlob = await buildZipBlob(zipEntries);
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${outFolder}.zip`;
+        a.rel = "noopener";
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 15000);
+
+        showToast(`${outFolder}/ フォルダ入りのZIPを保存しました！`);
+      }
+
+      btnSelectFolder.addEventListener("click", () => folderInput.click());
+      folderInput.addEventListener("change", (e) => {
+        handleFolderSelection(e.target.files);
+        folderInput.value = "";
+      });
+
+      btnSelectZip.addEventListener("click", () => zipInput.click());
+      zipInput.addEventListener("change", (e) => {
+        handleZipSelection(e.target.files);
+        zipInput.value = "";
+      });
+
+      modeSelect.addEventListener("change", renderPreviewTable);
+      outFolderInput.addEventListener("input", renderPreviewTable);
+      btnDownloadZip.addEventListener("click", downloadConvertedZip);
+    })();
+  </script>
+</body>
+</html>
