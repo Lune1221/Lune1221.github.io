@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Video Frame Splitter — ZIP再読み込み対策版</title>
+  <title>Video Frame Splitter — 画面切り抜き範囲指定＆ZIP保存</title>
   <style>
     :root {
       --bg-primary: #0f1117;
@@ -138,7 +138,7 @@
     .workspace {
       flex: 1;
       display: grid;
-      grid-template-columns: 350px 1fr;
+      grid-template-columns: 360px 1fr;
       min-height: calc(100vh - 57px);
     }
 
@@ -174,7 +174,7 @@
     .drop-area {
       border: 2px dashed var(--border-color);
       border-radius: 8px;
-      padding: 14px;
+      padding: 11px;
       text-align: center;
       cursor: pointer;
       background: rgba(15, 17, 23, 0.5);
@@ -187,13 +187,13 @@
     }
 
     .drop-area p {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 600;
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }
 
     .drop-area small {
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       color: var(--text-secondary);
     }
 
@@ -244,18 +244,49 @@
       cursor: pointer;
     }
 
-    .video-preview-box {
+    /* 動画プレビュー＋クロップ枠オーバーレイ */
+    .video-crop-stage {
+      position: relative;
       background: #090b10;
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid var(--border-color);
+      touch-action: none;
+      user-select: none;
     }
 
     video {
       width: 100%;
-      max-height: 190px;
+      max-height: 210px;
       display: block;
       background: #000;
+    }
+
+    .crop-overlay {
+      position: absolute;
+      inset: 0;
+      cursor: crosshair;
+    }
+
+    .crop-box {
+      position: absolute;
+      border: 2px dashed #f43f5e;
+      background: rgba(244, 63, 94, 0.16);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .video-controls-mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .video-controls-mini button {
+      padding: 4px 9px;
+      font-size: 0.74rem;
     }
 
     .progress-bar-wrap {
@@ -415,7 +446,7 @@
   <header>
     <div class="brand">
       <h1>Video Frame Splitter</h1>
-      <span>ZIP再読み込み対策版</span>
+      <span>画面切り抜き範囲指定＆ZIP保存</span>
     </div>
 
     <div class="header-actions">
@@ -434,23 +465,61 @@
 
   <div class="workspace">
     <aside class="sidebar">
+      <!-- 1. 動画読み込み＆画面上の切り抜き枠ドラッグ -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>1. 動画ファイル</span>
+          <span>1. 動画＆切り抜き枠（ドラッグ可）</span>
           <span id="videoMetaLabel" style="font-weight:400; color:#94a3b8;">未選択</span>
         </div>
         <div class="drop-area" id="dropArea">
           <p>クリックまたはドラッグ＆ドロップ</p>
-          <small>MP4 / WebM / MOV などブラウザ再生対応動画</small>
+          <small>動画プレビュー上をドラッグして切り抜き範囲を指定</small>
         </div>
-        <div class="video-preview-box">
-          <video id="videoPreview" controls muted playsinline preload="auto"></video>
+
+        <div class="video-crop-stage" id="videoCropStage">
+          <video id="videoPreview" muted playsinline preload="auto"></video>
+          <div class="crop-overlay" id="cropOverlay">
+            <div class="crop-box" id="cropBox" style="left:0%; top:0%; width:100%; height:100%;"></div>
+          </div>
+        </div>
+
+        <div class="video-controls-mini">
+          <button id="btnPlayPause" type="button" disabled>▶ 再生/一時停止</button>
+          <button id="btnResetCrop" type="button" disabled>枠を全画面に戻す</button>
         </div>
       </div>
 
+      <!-- 2. 切り取り範囲（X, Y, 幅, 高さ） -->
       <div class="panel-card">
         <div class="panel-title">
-          <span>2. コマ数・範囲設定</span>
+          <span>2. 切り取る画面範囲 (px)</span>
+        </div>
+        <div class="row-2col">
+          <div class="field">
+            <span>開始位置 X (左)</span>
+            <input type="number" id="cropXInput" min="0" step="1" value="0" disabled />
+          </div>
+          <div class="field">
+            <span>開始位置 Y (上)</span>
+            <input type="number" id="cropYInput" min="0" step="1" value="0" disabled />
+          </div>
+        </div>
+        <div class="row-2col">
+          <div class="field">
+            <span>切り抜き幅 W</span>
+            <input type="number" id="cropWInput" min="1" step="1" value="0" disabled />
+          </div>
+          <div class="field">
+            <span>切り抜き高さ H</span>
+            <input type="number" id="cropHInput" min="1" step="1" value="0" disabled />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. コマ数・範囲設定 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>3. コマ数・時間・ZIP設定</span>
         </div>
 
         <div class="field">
@@ -474,8 +543,8 @@
 
         <div class="row-2col">
           <div class="field">
-            <span>出力横幅（0で元サイズ）</span>
-            <input type="number" id="outWidthInput" min="0" max="7680" step="1" value="640" />
+            <span>出力横幅（0で枠原寸）</span>
+            <input type="number" id="outWidthInput" min="0" max="7680" step="1" value="0" />
           </div>
           <div class="field">
             <span>ZIP内フォルダ名</span>
@@ -496,14 +565,15 @@
 
     <main class="frames-pane">
       <div class="info-bar">
+        <span>切り抜き枠: <strong class="info-badge" id="cropBadge">-</strong></span>
         <span>抽出コマ数: <strong class="info-badge" id="extractedCountBadge">0 コマ</strong></span>
         <span>推定ZIPサイズ: <strong class="info-badge" id="zipSizeBadge">0 MB</strong></span>
       </div>
 
       <div class="frames-stage">
         <div class="empty-state" id="emptyState">
-          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">動画を選択して「コマ切り出し開始」を押してください</p>
-          <small>240コマなどのZIP生成時にブラウザが再読み込みしないようメモリ負荷を抑えています</small>
+          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">動画を読み込んで切り取る画面範囲を指定してください</p>
+          <small>動画プレビュー上をドラッグするか、X・Y・幅・高さの数値を入力して切り出せます</small>
         </div>
         <div class="frames-grid" id="framesGrid" hidden></div>
       </div>
@@ -515,6 +585,19 @@
   <script>
     (() => {
       let videoDuration = 0;
+      let vidW = 0;
+      let vidH = 0;
+
+      // クロップ領域（元動画ピクセル座標）
+      let cropX = 0;
+      let cropY = 0;
+      let cropW = 0;
+      let cropH = 0;
+
+      let isDraggingCrop = false;
+      let dragStartNormX = 0;
+      let dragStartNormY = 0;
+
       let isExtracting = false;
       let cancelRequested = false;
       let extractedFrames = [];
@@ -524,6 +607,16 @@
       const dropArea = document.getElementById("dropArea");
       const videoPreview = document.getElementById("videoPreview");
       const videoMetaLabel = document.getElementById("videoMetaLabel");
+
+      const cropOverlay = document.getElementById("cropOverlay");
+      const cropBox = document.getElementById("cropBox");
+      const btnPlayPause = document.getElementById("btnPlayPause");
+      const btnResetCrop = document.getElementById("btnResetCrop");
+
+      const cropXInput = document.getElementById("cropXInput");
+      const cropYInput = document.getElementById("cropYInput");
+      const cropWInput = document.getElementById("cropWInput");
+      const cropHInput = document.getElementById("cropHInput");
 
       const frameCountNum = document.getElementById("frameCountNum");
       const frameCountSlider = document.getElementById("frameCountSlider");
@@ -539,6 +632,7 @@
       const imageFormat = document.getElementById("imageFormat");
       const btnDownloadZip = document.getElementById("btnDownloadZip");
 
+      const cropBadge = document.getElementById("cropBadge");
       const extractedCountBadge = document.getElementById("extractedCountBadge");
       const zipSizeBadge = document.getElementById("zipSizeBadge");
       const emptyState = document.getElementById("emptyState");
@@ -553,6 +647,114 @@
           toastEl.classList.remove("show");
         }, 2600);
       }
+
+      function syncCropInputsAndBox() {
+        if (!vidW || !vidH) return;
+
+        cropW = Math.max(1, Math.min(vidW, Math.round(cropW)));
+        cropH = Math.max(1, Math.min(vidH, Math.round(cropH)));
+        cropX = Math.max(0, Math.min(vidW - cropW, Math.round(cropX)));
+        cropY = Math.max(0, Math.min(vidH - cropH, Math.round(cropY)));
+
+        cropXInput.value = cropX;
+        cropYInput.value = cropY;
+        cropWInput.value = cropW;
+        cropHInput.value = cropH;
+
+        const leftPct = (cropX / vidW) * 100;
+        const topPct = (cropY / vidH) * 100;
+        const widthPct = (cropW / vidW) * 100;
+        const heightPct = (cropH / vidH) * 100;
+
+        cropBox.style.left = `${leftPct}%`;
+        cropBox.style.top = `${topPct}%`;
+        cropBox.style.width = `${widthPct}%`;
+        cropBox.style.height = `${heightPct}%`;
+
+        cropBadge.textContent = `(${cropX}, ${cropY}) ${cropW}×${cropH}px`;
+      }
+
+      function resetCropToFull() {
+        if (!vidW || !vidH) return;
+        cropX = 0;
+        cropY = 0;
+        cropW = vidW;
+        cropH = vidH;
+        syncCropInputsAndBox();
+      }
+
+      function getNormalizedOverlayPos(clientX, clientY) {
+        const rect = cropOverlay.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return { nx: 0, ny: 0 };
+        const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        return { nx, ny };
+      }
+
+      cropOverlay.addEventListener("pointerdown", (e) => {
+        if (!vidW || !vidH) return;
+        const { nx, ny } = getNormalizedOverlayPos(e.clientX, e.clientY);
+        isDraggingCrop = true;
+        dragStartNormX = nx;
+        dragStartNormY = ny;
+        cropOverlay.setPointerCapture(e.pointerId);
+      });
+
+      cropOverlay.addEventListener("pointermove", (e) => {
+        if (!isDraggingCrop || !vidW || !vidH) return;
+        const { nx, ny } = getNormalizedOverlayPos(e.clientX, e.clientY);
+        const x1 = Math.min(dragStartNormX, nx);
+        const y1 = Math.min(dragStartNormY, ny);
+        const x2 = Math.max(dragStartNormX, nx);
+        const y2 = Math.max(dragStartNormY, ny);
+
+        const px1 = Math.round(x1 * vidW);
+        const py1 = Math.round(y1 * vidH);
+        const px2 = Math.round(x2 * vidW);
+        const py2 = Math.round(y2 * vidH);
+
+        cropX = px1;
+        cropY = py1;
+        cropW = Math.max(1, px2 - px1);
+        cropH = Math.max(1, py2 - py1);
+        syncCropInputsAndBox();
+      });
+
+      cropOverlay.addEventListener("pointerup", (e) => {
+        if (!isDraggingCrop) return;
+        isDraggingCrop = false;
+        if (cropOverlay.hasPointerCapture(e.pointerId)) {
+          cropOverlay.releasePointerCapture(e.pointerId);
+        }
+      });
+
+      cropXInput.addEventListener("input", (e) => {
+        cropX = parseInt(e.target.value, 10) || 0;
+        syncCropInputsAndBox();
+      });
+      cropYInput.addEventListener("input", (e) => {
+        cropY = parseInt(e.target.value, 10) || 0;
+        syncCropInputsAndBox();
+      });
+      cropWInput.addEventListener("input", (e) => {
+        cropW = parseInt(e.target.value, 10) || 1;
+        syncCropInputsAndBox();
+      });
+      cropHInput.addEventListener("input", (e) => {
+        cropH = parseInt(e.target.value, 10) || 1;
+        syncCropInputsAndBox();
+      });
+
+      btnResetCrop.addEventListener("click", () => {
+        resetCropToFull();
+        showToast("切り抜き枠を全画面に戻しました");
+      });
+
+      btnPlayPause.addEventListener("click", () => {
+        if (!videoPreview.src) return;
+        if (videoPreview.paused) videoPreview.play();
+        else videoPreview.pause();
+      });
 
       function updateZipSizeBadge() {
         const totalBytes = extractedFrames.reduce((sum, f) => sum + (f.blob ? f.blob.size : 0), 0);
@@ -596,7 +798,6 @@
         return (crc ^ 0xffffffff) >>> 0;
       }
 
-      // 配列スプレッドを避け、チャンクごとにBlobへ積み上げてメモリピークを抑える
       async function buildZipBlobChunked(entries) {
         const encoder = new TextEncoder();
         const blobParts = [];
@@ -722,7 +923,7 @@
           showToast(`${folderName}/ フォルダ入りのZIPをダウンロードしました！`);
         } catch (err) {
           console.error(err);
-          showToast("ZIP生成に失敗しました。出力横幅を小さくして再試行してください。");
+          showToast("ZIP生成に失敗しました");
         } finally {
           btnDownloadZip.disabled = false;
         }
@@ -738,16 +939,30 @@
 
       videoPreview.addEventListener("loadedmetadata", () => {
         videoDuration = videoPreview.duration || 0;
-        const w = videoPreview.videoWidth || 0;
-        const h = videoPreview.videoHeight || 0;
-        videoMetaLabel.textContent = `${w}×${h} / ${videoDuration.toFixed(2)}s`;
+        vidW = videoPreview.videoWidth || 640;
+        vidH = videoPreview.videoHeight || 360;
+
+        videoMetaLabel.textContent = `${vidW}×${vidH} / ${videoDuration.toFixed(2)}s`;
 
         startTimeInput.value = "0";
         startTimeInput.max = videoDuration.toFixed(3);
         endTimeInput.value = videoDuration.toFixed(3);
         endTimeInput.max = videoDuration.toFixed(3);
 
+        cropXInput.max = vidW;
+        cropYInput.max = vidH;
+        cropWInput.max = vidW;
+        cropHInput.max = vidH;
+
+        cropXInput.disabled = false;
+        cropYInput.disabled = false;
+        cropWInput.disabled = false;
+        cropHInput.disabled = false;
+        btnResetCrop.disabled = false;
+        btnPlayPause.disabled = false;
         btnExtract.disabled = false;
+
+        resetCropToFull();
       });
 
       function seekToTimeSafe(videoEl, sec) {
@@ -788,6 +1003,7 @@
 
       async function extractFrames() {
         if (!videoPreview.src || videoDuration <= 0 || isExtracting) return;
+        syncCropInputsAndBox();
 
         const count = Math.max(1, Math.min(1000, parseInt(frameCountNum.value, 10) || 1));
         frameCountNum.value = count;
@@ -796,11 +1012,9 @@
         const endSec = Math.max(startSec, Math.min(videoDuration, parseFloat(endTimeInput.value) || videoDuration));
         const spanSec = endSec - startSec;
 
-        const srcW = videoPreview.videoWidth || 640;
-        const srcH = videoPreview.videoHeight || 360;
         const customW = parseInt(outWidthInput.value, 10) || 0;
-        const targetW = customW > 0 ? customW : srcW;
-        const targetH = Math.round((srcH / srcW) * targetW);
+        const targetW = customW > 0 ? customW : cropW;
+        const targetH = Math.max(1, Math.round((cropH / cropW) * targetW));
 
         isExtracting = true;
         cancelRequested = false;
@@ -837,7 +1051,8 @@
             await seekToTimeSafe(videoPreview, t);
 
             workCtx.clearRect(0, 0, targetW, targetH);
-            workCtx.drawImage(videoPreview, 0, 0, targetW, targetH);
+            // 指定クロップ範囲 (cropX, cropY, cropW, cropH) だけを描画
+            workCtx.drawImage(videoPreview, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
 
             const blob = await canvasToBlobAsync(workCanvas, mime, quality);
             if (!blob) continue;
@@ -865,7 +1080,7 @@
           if (extractedFrames.length > 0) {
             btnDownloadZip.disabled = false;
             if (!cancelRequested) {
-              showToast(`${extractedFrames.length} コマの抽出が完了しました！`);
+              showToast(`${extractedFrames.length} コマの切り抜き抽出が完了しました！`);
             }
           }
         } catch (err) {
