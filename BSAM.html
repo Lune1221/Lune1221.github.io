@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Batch Sequence Aspect Matcher — 1枚調整して連番一括ZIP保存</title>
+  <style>
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #161922;
+      --bg-panel: #1c202c;
+      --bg-input: #0d1017;
+      --border-color: #2e3448;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .brand span {
+      font-size: 0.75rem;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      background: #232838;
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #052e16;
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: calc(100vh - 57px);
+    }
+
+    .sidebar {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .panel-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drop-area {
+      border: 2px dashed var(--border-color);
+      border-radius: 8px;
+      padding: 11px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(15, 17, 23, 0.5);
+      transition: all 0.15s ease;
+    }
+
+    .drop-area:hover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.1);
+    }
+
+    .drop-area p {
+      font-size: 0.83rem;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .drop-area small {
+      font-size: 0.71rem;
+      color: var(--text-secondary);
+    }
+
+    .base-preview-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px;
+    }
+
+    .base-thumb {
+      width: 52px;
+      height: 52px;
+      object-fit: contain;
+      background: #000;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+
+    .base-meta {
+      font-size: 0.75rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      line-height: 1.4;
+      color: #e2e8f0;
+    }
+
+    .row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    input[type="number"], input[type="text"], select {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.8rem;
+      width: 100%;
+    }
+
+    input[type="number"] {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .num-inline {
+      width: 72px !important;
+      padding: 2px 5px !important;
+      text-align: right;
+      font-size: 0.75rem !important;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: var(--bg-input);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--success);
+      transition: width 0.08s ease;
+    }
+
+    .main-pane {
+      display: flex;
+      flex-direction: column;
+      background: #0b0d12;
+      overflow: hidden;
+    }
+
+    .info-bar {
+      background: rgba(22, 25, 34, 0.92);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .info-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #38bdf8;
+    }
+
+    .preview-stage {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 250px;
+      max-height: 42vh;
+      background-image:
+        linear-gradient(45deg, #161922 25%, transparent 25%),
+        linear-gradient(-45deg, #161922 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #161922 75%),
+        linear-gradient(-45deg, transparent 75%, #161922 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      overflow: auto;
+    }
+
+    #previewCanvas {
+      max-width: 100%;
+      max-height: 37vh;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .empty-preview {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      padding: 20px;
+      background: rgba(22, 25, 34, 0.78);
+      border: 1px dashed var(--border-color);
+      border-radius: 12px;
+    }
+
+    .browser-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .folder-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 18px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+
+    .folder-tab {
+      padding: 5px 11px;
+      font-size: 0.77rem;
+      border-radius: 999px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .folder-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .candidates-scroll {
+      flex: 1;
+      padding: 16px 18px;
+      overflow-y: auto;
+    }
+
+    .candidates-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+    }
+
+    .cand-card {
+      background: var(--bg-panel);
+      border: 2px solid var(--border-color);
+      border-radius: 9px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cand-card:hover {
+      border-color: #818cf8;
+      transform: translateY(-2px);
+    }
+
+    .cand-card.selected {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+    }
+
+    .cand-card img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      background: #090b10;
+      display: block;
+    }
+
+    .cand-meta {
+      padding: 5px 7px;
+      font-size: 0.7rem;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      z-index: 2000;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.22s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>Batch Sequence Aspect Matcher</h1>
+      <span>1枚調整→連番一括ZIP保存</span>
+    </div>
+
+    <div class="header-actions">
+      <select id="exportMime" style="width: auto;">
+        <option value="image/png">PNG形式（透過対応）</option>
+        <option value="image/webp">WebP形式（透過対応）</option>
+        <option value="image/jpeg">JPEG形式</option>
+      </select>
+
+      <button id="btnDownloadBatchZip" type="button" class="btn-success" disabled>📦 連番すべてをZIP（フォルダ）保存</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <!-- 1. 基準（元）画像 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>1. 基準画像（比率・合成元）</span>
+        </div>
+        <div class="drop-area" id="baseDropArea">
+          <p>＋ 基準画像を選択 / ドロップ</p>
+          <small>この画像の縦横比に合わせて連番を一括処理します</small>
+        </div>
+        <input type="file" id="baseImgInput" accept="image/*" hidden />
+
+        <div class="base-preview-row" id="basePreviewRow" hidden>
+          <img id="baseThumb" class="base-thumb" alt="base" />
+          <div class="base-meta" id="baseMetaText">-</div>
+        </div>
+      </div>
+
+      <!-- 2. 連番フォルダ / ZIP追加 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>2. 連番フォルダ / ZIPを追加</span>
+          <span id="seqCountLabel" style="font-weight:400; color:#38bdf8;">0枚</span>
+        </div>
+        <div class="row-2col">
+          <button id="btnAddFolder" type="button" class="btn-primary">📁 フォルダ追加</button>
+          <button id="btnAddZip" type="button" class="btn-primary">📦 ZIP追加</button>
+        </div>
+        <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
+        <input type="file" id="zipInput" accept=".zip,application/zip" multiple hidden />
+        <small style="font-size:0.71rem; color:var(--text-secondary); line-height:1.4;">
+          ・ZIP内のサブフォルダもフォルダタブとして自動追加されます。
+        </small>
+      </div>
+
+      <!-- 3. 1枚での調整（全連番に共通適用） -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>3. 1枚を調整（全連番に自動反映）</span>
+        </div>
+
+        <div class="field">
+          <span>各コマの出力モード</span>
+          <select id="combineModeSelect">
+            <option value="single_matched">基準比率に合わせてリサイズ/トリミングのみ</option>
+            <option value="horizontal">元画像と横並び合体（元画像 ＋ 各コマ）</option>
+            <option value="vertical">元画像と縦並び合体（元画像 ／ 各コマ）</option>
+            <option value="overlay">元画像の上に透過重ね合わせ</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <span>基準アスペクト比へのフィット方法</span>
+          <select id="fitModeSelect">
+            <option value="cover">カバー（比率に合わせて中央トリミング）</option>
+            <option value="contain">フィット（全体を表示・余白あり）</option>
+            <option value="fill">引き伸ばし（比率にぴったり変形）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>拡大率（全コマ共通）</span>
+            <input type="number" id="candScaleNum" class="num-inline" min="0.2" max="5" step="0.05" value="1" />
+          </div>
+          <input type="range" id="candScaleSlider" min="0.5" max="3" step="0.05" value="1" />
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>横位置調整 (%)</span>
+            <input type="number" id="candPosX" min="-100" max="100" step="1" value="0" />
+          </div>
+          <div class="field">
+            <span>縦位置調整 (%)</span>
+            <input type="number" id="candPosY" min="-100" max="100" step="1" value="0" />
+          </div>
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>ZIP内フォルダ名</span>
+            <input type="text" id="zipFolderInput" value="matched_sequence" />
+          </div>
+          <div class="field">
+            <span>ファイル名ルール</span>
+            <select id="namingRuleSelect">
+              <option value="keep_seq">元ファイル名・連番を維持</option>
+              <option value="pad4">連番統一 (frame_0001〜)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" id="batchProgressFill"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <div class="info-bar">
+        <span>選択中: <strong class="info-badge" id="selectedNameBadge">未選択</strong></span>
+        <span>基準比率: <strong class="info-badge" id="aspectBadge">未設定</strong></span>
+        <span>一括対象: <strong class="info-badge" id="targetCountBadge">表示中 0枚 / 全 0枚</strong></span>
+      </div>
+
+      <!-- 選択中の1枚のリアルタイムプレビュー -->
+      <div class="preview-stage">
+        <div class="empty-preview" id="emptyPreview">
+          ①「基準画像」を読み込み、②「フォルダ追加」または「ZIP追加」から連番画像を読み込んでください。<br />
+          一覧から1枚を選んで調整すると、その設定のまま連番すべてをZIPで保存できます。
+        </div>
+        <canvas id="previewCanvas" hidden></canvas>
+      </div>
+
+      <!-- フォルダタブ＋連番一覧 -->
+      <div class="browser-section">
+        <div class="folder-tabs" id="folderTabs">
+          <button type="button" class="folder-tab active" data-folder="__ALL__">すべて (0)</button>
+        </div>
+
+        <div class="candidates-scroll">
+          <div class="candidates-grid" id="candidatesGrid"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      let baseImg = null;
+      let baseW = 0;
+      let baseH = 0;
+
+      // { id, folder, name, blobUrl, imgElement }
+      let candidates = [];
+      let nextCandId = 1;
+      let activeFolder = "__ALL__";
+      let selectedCandId = null;
+      let isZipping = false;
+
+      const baseDropArea = document.getElementById("baseDropArea");
+      const baseImgInput = document.getElementById("baseImgInput");
+      const basePreviewRow = document.getElementById("basePreviewRow");
+      const baseThumb = document.getElementById("baseThumb");
+      const baseMetaText = document.getElementById("baseMetaText");
+
+      const btnAddFolder = document.getElementById("btnAddFolder");
+      const btnAddZip = document.getElementById("btnAddZip");
+      const folderInput = document.getElementById("folderInput");
+      const zipInput = document.getElementById("zipInput");
+      const seqCountLabel = document.getElementById("seqCountLabel");
+
+      const combineModeSelect = document.getElementById("combineModeSelect");
+      const fitModeSelect = document.getElementById("fitModeSelect");
+      const candScaleSlider = document.getElementById("candScaleSlider");
+      const candScaleNum = document.getElementById("candScaleNum");
+      const candPosX = document.getElementById("candPosX");
+      const candPosY = document.getElementById("candPosY");
+      const zipFolderInput = document.getElementById("zipFolderInput");
+      const namingRuleSelect = document.getElementById("namingRuleSelect");
+      const batchProgressFill = document.getElementById("batchProgressFill");
+
+      const exportMime = document.getElementById("exportMime");
+      const btnDownloadBatchZip = document.getElementById("btnDownloadBatchZip");
+
+      const selectedNameBadge = document.getElementById("selectedNameBadge");
+      const aspectBadge = document.getElementById("aspectBadge");
+      const targetCountBadge = document.getElementById("targetCountBadge");
+      const emptyPreview = document.getElementById("emptyPreview");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const ctx = previewCanvas.getContext("2d");
+
+      const folderTabs = document.getElementById("folderTabs");
+      const candidatesGrid = document.getElementById("candidatesGrid");
+      const toastEl = document.getElementById("toast");
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastEl._timer);
+        toastEl._timer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 2600);
+      }
+
+      function gcd(a, b) {
+        let x = Math.abs(Math.round(a));
+        let y = Math.abs(Math.round(b));
+        while (y !== 0) {
+          const t = y;
+          y = x % y;
+          x = t;
+        }
+        return x || 1;
+      }
+
+      function isImageFilename(name) {
+        return /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
+      }
+
+      function getMimeByName(name) {
+        const lower = name.toLowerCase();
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        return "image/jpeg";
+      }
+
+      function getExportExtension() {
+        const mime = exportMime.value;
+        if (mime === "image/jpeg") return "jpg";
+        if (mime === "image/webp") return "webp";
+        return "png";
+      }
+
+      function getFilteredCandidates() {
+        return activeFolder === "__ALL__"
+          ? candidates
+          : candidates.filter((c) => c.folder === activeFolder);
+      }
+
+      function updateCounts() {
+        const filtered = getFilteredCandidates();
+        seqCountLabel.textContent = `${candidates.length}枚`;
+        targetCountBadge.textContent = `表示中 ${filtered.length}枚 / 全 ${candidates.length}枚`;
+        btnDownloadBatchZip.disabled = !baseImg || filtered.length === 0 || isZipping;
+      }
+
+      function loadBaseImage(file) {
+        if (!file || !file.type.startsWith("image/")) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          baseImg = img;
+          baseW = img.naturalWidth;
+          baseH = img.naturalHeight;
+
+          const d = gcd(baseW, baseH);
+          const rw = baseW / d;
+          const rh = baseH / d;
+
+          baseThumb.src = url;
+          basePreviewRow.hidden = false;
+          baseMetaText.innerHTML = `${baseW} × ${baseH} px<br />比率 ${rw}:${rh}`;
+          aspectBadge.textContent = `${rw}:${rh} (${baseW}×${baseH})`;
+
+          renderSelectedPreview();
+          updateCounts();
+          showToast(`基準画像を設定しました (${baseW}×${baseH}px)`);
+        };
+        img.src = url;
+      }
+
+      function addCandidateFromBlob(folderName, fileName, blob) {
+        return new Promise((resolve) => {
+          const blobUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            const item = {
+              id: nextCandId++,
+              folder: folderName || "ルート",
+              name: fileName,
+              blobUrl,
+              imgElement: img
+            };
+            candidates.push(item);
+            if (selectedCandId === null) {
+              selectedCandId = item.id;
+            }
+            resolve(item);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(blobUrl);
+            resolve(null);
+          };
+          img.src = blobUrl;
+        });
+      }
+
+      // 自然順（連番の 2 < 10）でソート
+      function sortCandidatesNatural() {
+        candidates.sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
+        );
+      }
+
+      async function handleFolderFiles(fileList) {
+        const files = Array.from(fileList || []).filter((f) => isImageFilename(f.name));
+        if (files.length === 0) {
+          showToast("フォルダ内に画像が見つかりませんでした");
+          return;
+        }
+        showToast(`${files.length}枚の連番画像を読み込み中...`);
+
+        for (const f of files) {
+          const rel = f.webkitRelativePath || f.name;
+          const parts = rel.split("/");
+          const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "選択フォルダ";
+          await addCandidateFromBlob(folder, f.name, f);
+        }
+
+        sortCandidatesNatural();
+        rebuildFolderTabs();
+        renderCandidatesGrid();
+        renderSelectedPreview();
+        updateCounts();
+        showToast(`${files.length}枚の画像を追加しました`);
+      }
+
+      async function extractImagesFromZipFile(zipFile) {
+        const buffer = await zipFile.arrayBuffer();
+        const view = new DataView(buffer);
+        const bytes = new Uint8Array(buffer);
+        const decoder = new TextDecoder("utf-8");
+
+        let eocdOffset = -1;
+        for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+          if (view.getUint32(i, true) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+          }
+        }
+        if (eocdOffset === -1) throw new Error("ZIPヘッダが見つかりません");
+
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        let cdOffset = view.getUint32(eocdOffset + 16, true);
+        const zipBaseName = zipFile.name.replace(/\.zip$/i, "");
+        let addedCount = 0;
+
+        for (let i = 0; i < totalEntries; i++) {
+          if (cdOffset + 46 > bytes.length) break;
+          if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+
+          const method = view.getUint16(cdOffset + 10, true);
+          const compSize = view.getUint32(cdOffset + 20, true);
+          const nameLen = view.getUint16(cdOffset + 28, true);
+          const extraLen = view.getUint16(cdOffset + 30, true);
+          const commentLen = view.getUint16(cdOffset + 32, true);
+          const localHeaderOffset = view.getUint32(cdOffset + 42, true);
+
+          const fullPath = decoder.decode(bytes.slice(cdOffset + 46, cdOffset + 46 + nameLen));
+          cdOffset += 46 + nameLen + extraLen + commentLen;
+
+          if (fullPath.endsWith("/") || fullPath.startsWith("__MACOSX/")) continue;
+
+          const pathParts = fullPath.split("/");
+          const fileName = pathParts[pathParts.length - 1];
+          if (!isImageFilename(fileName)) continue;
+
+          const subFolder = pathParts.length > 1
+            ? `${zipBaseName}/${pathParts.slice(0, -1).join("/")}`
+            : zipBaseName;
+
+          const lNameLen = view.getUint16(localHeaderOffset + 26, true);
+          const lExtraLen = view.getUint16(localHeaderOffset + 28, true);
+          const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+          const compData = bytes.slice(dataStart, dataStart + compSize);
+
+          let rawBytes = null;
+          if (method === 0) {
+            rawBytes = compData;
+          } else if (method === 8 && typeof DecompressionStream !== "undefined") {
+            const ds = new DecompressionStream("deflate-raw");
+            const writer = ds.writable.getWriter();
+            writer.write(compData);
+            writer.close();
+            const decompBuf = await new Response(ds.readable).arrayBuffer();
+            rawBytes = new Uint8Array(decompBuf);
+          }
+
+          if (rawBytes) {
+            const blob = new Blob([rawBytes], { type: getMimeByName(fileName) });
+            const added = await addCandidateFromBlob(subFolder, fileName, blob);
+            if (added) addedCount++;
+          }
+        }
+
+        return addedCount;
+      }
+
+      async function handleZipFiles(fileList) {
+        const zips = Array.from(fileList || []);
+        if (zips.length === 0) return;
+        showToast("ZIPを展開してフォルダを追加中...");
+
+        let totalAdded = 0;
+        for (const z of zips) {
+          try {
+            totalAdded += await extractImagesFromZipFile(z);
+          } catch (err) {
+            console.error(err);
+            showToast(`${z.name} の展開に失敗しました`);
+          }
+        }
+
+        sortCandidatesNatural();
+        rebuildFolderTabs();
+        renderCandidatesGrid();
+        renderSelectedPreview();
+        updateCounts();
+        if (totalAdded > 0) {
+          showToast(`ZIPから ${totalAdded} 枚の画像・フォルダを追加しました`);
+        }
+      }
+
+      function rebuildFolderTabs() {
+        const folderCounts = new Map();
+        candidates.forEach((c) => {
+          folderCounts.set(c.folder, (folderCounts.get(c.folder) || 0) + 1);
+        });
+
+        if (activeFolder !== "__ALL__" && !folderCounts.has(activeFolder)) {
+          activeFolder = "__ALL__";
+        }
+
+        folderTabs.innerHTML = "";
+
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = `folder-tab${activeFolder === "__ALL__" ? " active" : ""}`;
+        allBtn.textContent = `すべて (${candidates.length})`;
+        allBtn.addEventListener("click", () => {
+          activeFolder = "__ALL__";
+          rebuildFolderTabs();
+          renderCandidatesGrid();
+          renderSelectedPreview();
+          updateCounts();
+        });
+        folderTabs.appendChild(allBtn);
+
+        folderCounts.forEach((cnt, folderName) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `folder-tab${activeFolder === folderName ? " active" : ""}`;
+          btn.textContent = `📁 ${folderName} (${cnt})`;
+          btn.addEventListener("click", () => {
+            activeFolder = folderName;
+            rebuildFolderTabs();
+            renderCandidatesGrid();
+            renderSelectedPreview();
+            updateCounts();
+          });
+          folderTabs.appendChild(btn);
+        });
+      }
+
+      function renderCandidatesGrid() {
+        candidatesGrid.innerHTML = "";
+        const filtered = getFilteredCandidates();
+
+        const frag = document.createDocumentFragment();
+        filtered.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = `cand-card${item.id === selectedCandId ? " selected" : ""}`;
+
+          const img = document.createElement("img");
+          img.src = item.blobUrl;
+          img.loading = "lazy";
+          img.alt = item.name;
+
+          const meta = document.createElement("div");
+          meta.className = "cand-meta";
+          meta.textContent = item.name;
+
+          card.appendChild(img);
+          card.appendChild(meta);
+
+          card.addEventListener("click", () => {
+            selectedCandId = item.id;
+            renderCandidatesGrid();
+            renderSelectedPreview();
+          });
+
+          frag.appendChild(card);
+        });
+
+        candidatesGrid.appendChild(frag);
+      }
+
+      function drawAspectMatchedImage(targetCtx, img, dx, dy, dw, dh) {
+        const fitMode = fitModeSelect.value;
+        const scale = Math.max(0.1, parseFloat(candScaleNum.value) || 1);
+        const posX = Math.max(-100, Math.min(100, parseFloat(candPosX.value) || 0));
+        const posY = Math.max(-100, Math.min(100, parseFloat(candPosY.value) || 0));
+
+        const natW = img.naturalWidth;
+        const natH = img.naturalHeight;
+
+        let drawW = dw;
+        let drawH = dh;
+
+        if (fitMode === "cover") {
+          const ratio = Math.max(dw / natW, dh / natH);
+          drawW = natW * ratio;
+          drawH = natH * ratio;
+        } else if (fitMode === "contain") {
+          const ratio = Math.min(dw / natW, dh / natH);
+          drawW = natW * ratio;
+          drawH = natH * ratio;
+        }
+
+        drawW *= scale;
+        drawH *= scale;
+
+        const offsetX = (dw - drawW) * (0.5 + posX * 0.005);
+        const offsetY = (dh - drawH) * (0.5 + posY * 0.005);
+
+        targetCtx.save();
+        targetCtx.beginPath();
+        targetCtx.rect(dx, dy, dw, dh);
+        targetCtx.clip();
+        targetCtx.drawImage(img, dx + offsetX, dy + offsetY, drawW, drawH);
+        targetCtx.restore();
+      }
+
+      // 1枚分の出力キャンバスを生成（プレビュー＆ZIP一括変換で共通利用）
+      function renderFrameToCanvas(targetCanvas, targetCtx, candImg) {
+        const mode = combineModeSelect.value;
+        let outW = baseW;
+        let outH = baseH;
+
+        if (mode === "horizontal") {
+          outW = baseW * 2;
+          outH = baseH;
+        } else if (mode === "vertical") {
+          outW = baseW;
+          outH = baseH * 2;
+        }
+
+        targetCanvas.width = outW;
+        targetCanvas.height = outH;
+        targetCtx.clearRect(0, 0, outW, outH);
+
+        if (exportMime.value === "image/jpeg") {
+          targetCtx.fillStyle = "#ffffff";
+          targetCtx.fillRect(0, 0, outW, outH);
+        }
+
+        if (mode === "single_matched") {
+          drawAspectMatchedImage(targetCtx, candImg, 0, 0, baseW, baseH);
+        } else if (mode === "horizontal") {
+          targetCtx.drawImage(baseImg, 0, 0, baseW, baseH);
+          drawAspectMatchedImage(targetCtx, candImg, baseW, 0, baseW, baseH);
+        } else if (mode === "vertical") {
+          targetCtx.drawImage(baseImg, 0, 0, baseW, baseH);
+          drawAspectMatchedImage(targetCtx, candImg, 0, baseH, baseW, baseH);
+        } else if (mode === "overlay") {
+          targetCtx.drawImage(baseImg, 0, 0, baseW, baseH);
+          targetCtx.save();
+          targetCtx.globalAlpha = 0.5;
+          drawAspectMatchedImage(targetCtx, candImg, 0, 0, baseW, baseH);
+          targetCtx.restore();
+        }
+      }
+
+      function renderSelectedPreview() {
+        const filtered = getFilteredCandidates();
+        const selected = filtered.find((c) => c.id === selectedCandId) || filtered[0] || null;
+
+        if (selected) {
+          selectedCandId = selected.id;
+          selectedNameBadge.textContent = selected.name;
+        } else {
+          selectedNameBadge.textContent = "未選択";
+        }
+
+        if (!baseImg || !selected) {
+          return;
+        }
+
+        emptyPreview.hidden = true;
+        previewCanvas.hidden = false;
+        renderFrameToCanvas(previewCanvas, ctx, selected.imgElement);
+      }
+
+      const crcTable = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function calcCrc32(uint8) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < uint8.length; i++) {
+          crc = crcTable[(crc ^ uint8[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      async function buildZipBlobChunked(entries) {
+        const encoder = new TextEncoder();
+        const blobParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          const nameBytes = encoder.encode(entry.name);
+          const dataBytes = entry.data || new Uint8Array(0);
+          const crc = entry.isDir ? 0 : calcCrc32(dataBytes);
+          const size = entry.isDir ? 0 : dataBytes.length;
+
+          const localHeader = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(localHeader.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true);
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0x0021, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, size, true);
+          lv.setUint32(22, size, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          localHeader.set(nameBytes, 30);
+
+          blobParts.push(localHeader);
+          if (!entry.isDir && dataBytes.length > 0) {
+            blobParts.push(dataBytes);
+          }
+
+          const centralHeader = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(centralHeader.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0x0021, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, size, true);
+          cv.setUint32(24, size, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, entry.isDir ? 0x10 : 0, true);
+          cv.setUint32(42, offset, true);
+          centralHeader.set(nameBytes, 46);
+          centralParts.push(centralHeader);
+
+          offset += localHeader.length + (entry.isDir ? 0 : dataBytes.length);
+
+          if (i % 25 === 0) {
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+
+        const centralSize = centralParts.reduce((acc, p) => acc + p.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        const finalParts = [];
+        const chunkSize = 40;
+        for (let i = 0; i < blobParts.length; i += chunkSize) {
+          finalParts.push(new Blob(blobParts.slice(i, i + chunkSize)));
+        }
+        finalParts.push(new Blob(centralParts));
+        finalParts.push(new Blob([eocd]));
+
+        return new Blob(finalParts, { type: "application/zip" });
+      }
+
+      function canvasToBlobAsync(canvas, mime, quality) {
+        return new Promise((resolve) => {
+          canvas.toBlob((blob) => resolve(blob), mime, quality);
+        });
+      }
+
+      function triggerDownload(url, filename) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.rel = "noopener";
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => document.body.removeChild(a), 1500);
+      }
+
+      // 現在の調整設定を全連番に適用してフォルダ入りZIPを生成
+      async function downloadBatchSequenceZip() {
+        const list = getFilteredCandidates();
+        if (!baseImg || list.length === 0 || isZipping) return;
+
+        isZipping = true;
+        updateCounts();
+        batchProgressFill.style.width = "0%";
+
+        const rawFolder = (zipFolderInput.value || "matched_sequence").trim().replace(/[\\/:*?"<>|]/g, "_");
+        const folderName = rawFolder || "matched_sequence";
+        const ext = getExportExtension();
+        const mime = exportMime.value;
+        const quality = mime === "image/png" ? undefined : 0.9;
+        const namingRule = namingRuleSelect.value;
+
+        showToast(`${list.length}枚の連番を一括変換してZIP作成中...`);
+
+        try {
+          const workCanvas = document.createElement("canvas");
+          const workCtx = workCanvas.getContext("2d");
+          const zipEntries = [
+            { name: `${folderName}/`, isDir: true, data: new Uint8Array(0) }
+          ];
+
+          for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            renderFrameToCanvas(workCanvas, workCtx, item.imgElement);
+            const blob = await canvasToBlobAsync(workCanvas, mime, quality);
+            if (!blob) continue;
+
+            const buf = await blob.arrayBuffer();
+            const baseStem = item.name.replace(/\.[^/.]+$/, "");
+            const outFileName = namingRule === "pad4"
+              ? `frame_${String(i + 1).padStart(4, "0")}.${ext}`
+              : `${baseStem}.${ext}`;
+
+            zipEntries.push({
+              name: `${folderName}/${outFileName}`,
+              isDir: false,
+              data: new Uint8Array(buf)
+            });
+
+            if (i % 10 === 0 || i === list.length - 1) {
+              batchProgressFill.style.width = `${Math.round(((i + 1) / list.length) * 100)}%`;
+              await new Promise((r) => setTimeout(r, 0));
+            }
+          }
+
+          const zipBlob = await buildZipBlobChunked(zipEntries);
+          const url = URL.createObjectURL(zipBlob);
+          triggerDownload(url, `${folderName}_${list.length}frames.zip`);
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+          showToast(`${folderName}/ フォルダ入りの連番ZIP（${list.length}枚）をダウンロードしました！`);
+        } catch (err) {
+          console.error(err);
+          showToast("連番ZIPの作成中にエラーが発生しました");
+        } finally {
+          isZipping = false;
+          updateCounts();
+        }
+      }
+
+      baseDropArea.addEventListener("click", () => baseImgInput.click());
+      baseImgInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) loadBaseImage(e.target.files[0]);
+        baseImgInput.value = "";
+      });
+      baseDropArea.addEventListener("dragover", (e) => e.preventDefault());
+      baseDropArea.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (e.dataTransfer && e.dataTransfer.files[0]) loadBaseImage(e.dataTransfer.files[0]);
+      });
+
+      btnAddFolder.addEventListener("click", () => folderInput.click());
+      folderInput.addEventListener("change", (e) => {
+        handleFolderFiles(e.target.files);
+        folderInput.value = "";
+      });
+
+      btnAddZip.addEventListener("click", () => zipInput.click());
+      zipInput.addEventListener("change", (e) => {
+        handleZipFiles(e.target.files);
+        zipInput.value = "";
+      });
+
+      combineModeSelect.addEventListener("change", renderSelectedPreview);
+      fitModeSelect.addEventListener("change", renderSelectedPreview);
+      namingRuleSelect.addEventListener("change", renderSelectedPreview);
+
+      candScaleSlider.addEventListener("input", (e) => {
+        candScaleNum.value = e.target.value;
+        renderSelectedPreview();
+      });
+      candScaleNum.addEventListener("input", (e) => {
+        const v = Math.max(0.2, Math.min(5, parseFloat(e.target.value) || 1));
+        candScaleSlider.value = Math.min(3, Math.max(0.5, v));
+        renderSelectedPreview();
+      });
+
+      candPosX.addEventListener("input", renderSelectedPreview);
+      candPosY.addEventListener("input", renderSelectedPreview);
+      btnDownloadBatchZip.addEventListener("click", downloadBatchSequenceZip);
+    })();
+  </script>
+</body>
+</html>
