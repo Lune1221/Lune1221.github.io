@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aspect Ratio Scaler — 比率を保ったまま画像をn倍</title>
+  <style>
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #161922;
+      --bg-panel: #1c202c;
+      --bg-input: #0d1017;
+      --border-color: #2e3448;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.dragging-over::after {
+      content: "ここに画像をドロップして読み込み";
+      position: fixed;
+      inset: 12px;
+      background: rgba(99, 102, 241, 0.2);
+      border: 3px dashed #818cf8;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #fff;
+      z-index: 9999;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .brand span {
+      font-size: 0.75rem;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(99, 102, 241, 0.4);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      background: #232838;
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #052e16;
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      min-height: calc(100vh - 57px);
+    }
+
+    .sidebar {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .panel-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drop-area {
+      border: 2px dashed var(--border-color);
+      border-radius: 8px;
+      padding: 13px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(15, 17, 23, 0.5);
+      transition: all 0.15s ease;
+    }
+
+    .drop-area:hover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.1);
+    }
+
+    .drop-area p {
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .drop-area small {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .field-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+
+    .preset-grid button {
+      padding: 5px 4px;
+      font-size: 0.75rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    input[type="number"], select {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.82rem;
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    select {
+      font-family: inherit;
+    }
+
+    .num-inline {
+      width: 82px !important;
+      padding: 3px 6px !important;
+      text-align: right;
+      font-size: 0.78rem !important;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .stat-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.77rem;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stat-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+
+    .main-pane {
+      display: flex;
+      flex-direction: column;
+      background: #0b0d12;
+      overflow: hidden;
+    }
+
+    .info-bar {
+      background: rgba(22, 25, 34, 0.92);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .info-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #38bdf8;
+    }
+
+    .canvas-stage {
+      flex: 1;
+      padding: 24px;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-image:
+        linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-secondary);
+      padding: 36px 24px;
+      border: 2px dashed var(--border-color);
+      border-radius: 14px;
+      background: rgba(22, 25, 34, 0.78);
+    }
+
+    #previewCanvas {
+      max-width: 100%;
+      max-height: calc(100vh - 140px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      z-index: 2000;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.22s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>Aspect Ratio Scaler</h1>
+      <span>縦横比固定・n倍リサイズ</span>
+    </div>
+
+    <div class="header-actions">
+      <button id="btnSelectImg" type="button" class="btn-primary">＋ 画像を開く</button>
+      <input type="file" id="imgInput" accept="image/*" hidden />
+
+      <select id="exportMime" style="width: auto;">
+        <option value="image/png">PNG保存（透過保持）</option>
+        <option value="image/webp">WebP保存（透過保持）</option>
+        <option value="image/jpeg">JPEG保存</option>
+      </select>
+
+      <button id="btnSaveImg" type="button" class="btn-success" disabled>⬇ n倍画像を保存</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <!-- 1. 画像読み込み -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>1. 元画像</span>
+          <span id="origMetaLabel" style="font-weight:400; color:#94a3b8;">未選択</span>
+        </div>
+        <div class="drop-area" id="dropArea">
+          <p>クリックまたはドラッグ＆ドロップ</p>
+          <small>PNG / JPG / WebP など対応</small>
+        </div>
+      </div>
+
+      <!-- 2. 倍率（n倍）指定 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>2. 倍率（n倍）指定・比率固定</span>
+        </div>
+
+        <div class="field">
+          <div class="field-header">
+            <span>倍率 (n倍)</span>
+            <input type="number" id="scaleNum" class="num-inline" min="0.01" max="32" step="0.05" value="2" disabled />
+          </div>
+          <input type="range" id="scaleSlider" min="0.1" max="8" step="0.05" value="2" disabled />
+        </div>
+
+        <div class="preset-grid">
+          <button type="button" class="preset-btn" data-scale="0.5" disabled>0.5×</button>
+          <button type="button" class="preset-btn" data-scale="1.5" disabled>1.5×</button>
+          <button type="button" class="preset-btn" data-scale="2" disabled>2×</button>
+          <button type="button" class="preset-btn" data-scale="3" disabled>3×</button>
+          <button type="button" class="preset-btn" data-scale="4" disabled>4×</button>
+        </div>
+
+        <div class="row-2col">
+          <div class="field">
+            <span>出力幅 (px)</span>
+            <input type="number" id="outWInput" min="1" max="16384" step="1" value="0" disabled />
+          </div>
+          <div class="field">
+            <span>出力高さ (px)</span>
+            <input type="number" id="outHInput" min="1" max="16384" step="1" value="0" disabled />
+          </div>
+        </div>
+
+        <div class="field">
+          <span>拡大・縮小の補間方法</span>
+          <select id="smoothingSelect" disabled>
+            <option value="smooth">滑らか補間（写真・イラスト向け）</option>
+            <option value="pixelated">ドット絵クッキリ（ニアレストネイバー）</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 3. サイズ比較 -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>3. サイズ比較</span>
+        </div>
+        <div class="stat-box">
+          <div class="stat-row">
+            <span>元のサイズ</span>
+            <span class="stat-val" id="origSizeStat">-</span>
+          </div>
+          <div class="stat-row">
+            <span>変換後のサイズ</span>
+            <span class="stat-val" id="newSizeStat">-</span>
+          </div>
+          <div class="stat-row">
+            <span>縦横比（アスペクト比）</span>
+            <span class="stat-val" id="ratioStat">-</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <div class="info-bar">
+        <span>現在の倍率: <strong class="info-badge" id="scaleBadge">2.00 ×</strong></span>
+        <span>出力解像度: <strong class="info-badge" id="outBadge">-</strong></span>
+      </div>
+
+      <div class="canvas-stage" id="canvasStage">
+        <div class="empty-state" id="emptyState">
+          <p style="font-size:1rem; font-weight:600; margin-bottom:6px;">画像を読み込んで倍率（n倍）を指定してください</p>
+          <small>元の縦横比を保ったまま拡大・縮小して保存できます</small>
+        </div>
+        <canvas id="previewCanvas" hidden></canvas>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      let sourceImg = null;
+      let origW = 0;
+      let origH = 0;
+      let scaleFactor = 2;
+      let outW = 0;
+      let outH = 0;
+      let isPixelated = false;
+
+      const btnSelectImg = document.getElementById("btnSelectImg");
+      const imgInput = document.getElementById("imgInput");
+      const dropArea = document.getElementById("dropArea");
+      const origMetaLabel = document.getElementById("origMetaLabel");
+
+      const scaleNum = document.getElementById("scaleNum");
+      const scaleSlider = document.getElementById("scaleSlider");
+      const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+      const outWInput = document.getElementById("outWInput");
+      const outHInput = document.getElementById("outHInput");
+      const smoothingSelect = document.getElementById("smoothingSelect");
+
+      const origSizeStat = document.getElementById("origSizeStat");
+      const newSizeStat = document.getElementById("newSizeStat");
+      const ratioStat = document.getElementById("ratioStat");
+
+      const scaleBadge = document.getElementById("scaleBadge");
+      const outBadge = document.getElementById("outBadge");
+      const emptyState = document.getElementById("emptyState");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const ctx = previewCanvas.getContext("2d");
+
+      const exportMime = document.getElementById("exportMime");
+      const btnSaveImg = document.getElementById("btnSaveImg");
+      const toastEl = document.getElementById("toast");
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastEl._timer);
+        toastEl._timer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 2400);
+      }
+
+      function gcd(a, b) {
+        let x = Math.abs(Math.round(a));
+        let y = Math.abs(Math.round(b));
+        while (y !== 0) {
+          const t = y;
+          y = x % y;
+          x = t;
+        }
+        return x || 1;
+      }
+
+      function enableControls(enabled) {
+        scaleNum.disabled = !enabled;
+        scaleSlider.disabled = !enabled;
+        presetBtns.forEach((b) => { b.disabled = !enabled; });
+        outWInput.disabled = !enabled;
+        outHInput.disabled = !enabled;
+        smoothingSelect.disabled = !enabled;
+        btnSaveImg.disabled = !enabled;
+      }
+
+      function loadImageFile(file) {
+        if (!file || !file.type.startsWith("image/")) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            sourceImg = img;
+            origW = img.naturalWidth;
+            origH = img.naturalHeight;
+
+            const d = gcd(origW, origH);
+            const rw = origW / d;
+            const rh = origH / d;
+
+            origMetaLabel.textContent = `${origW}×${origH}px`;
+            origSizeStat.textContent = `${origW} × ${origH} px`;
+            ratioStat.textContent = `${rw} : ${rh}`;
+
+            emptyState.hidden = true;
+            previewCanvas.hidden = false;
+            enableControls(true);
+
+            applyScaleFactor(scaleFactor);
+            showToast(`画像を読み込みました (${origW}×${origH}px)`);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function applyScaleFactor(n) {
+        if (!sourceImg) return;
+        const clamped = Math.max(0.01, Math.min(32, n));
+        scaleFactor = clamped;
+
+        outW = Math.max(1, Math.round(origW * scaleFactor));
+        outH = Math.max(1, Math.round(origH * scaleFactor));
+
+        scaleNum.value = Number(scaleFactor.toFixed(4));
+        scaleSlider.value = Math.min(8, Math.max(0.1, scaleFactor));
+        outWInput.value = outW;
+        outHInput.value = outH;
+
+        renderScaledCanvas();
+      }
+
+      function renderScaledCanvas() {
+        if (!sourceImg) return;
+
+        previewCanvas.width = outW;
+        previewCanvas.height = outH;
+        previewCanvas.style.imageRendering = isPixelated ? "pixelated" : "auto";
+
+        ctx.clearRect(0, 0, outW, outH);
+        ctx.imageSmoothingEnabled = !isPixelated;
+        if (!isPixelated) {
+          ctx.imageSmoothingQuality = "high";
+        }
+        ctx.drawImage(sourceImg, 0, 0, outW, outH);
+
+        const dispScale = Number(scaleFactor.toFixed(3));
+        scaleBadge.textContent = `${dispScale} ×`;
+        outBadge.textContent = `${outW} × ${outH} px`;
+        newSizeStat.textContent = `${outW} × ${outH} px`;
+      }
+
+      function saveScaledImage() {
+        if (!sourceImg) return;
+        const mime = exportMime.value;
+        const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+
+        // JPEG選択時は透明部分を白背景で埋める
+        const outCanvas = document.createElement("canvas");
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const octx = outCanvas.getContext("2d");
+
+        if (mime === "image/jpeg") {
+          octx.fillStyle = "#ffffff";
+          octx.fillRect(0, 0, outW, outH);
+        }
+        octx.imageSmoothingEnabled = !isPixelated;
+        if (!isPixelated) octx.imageSmoothingQuality = "high";
+        octx.drawImage(sourceImg, 0, 0, outW, outH);
+
+        outCanvas.toBlob(
+          (blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `scaled_${scaleFactor}x_${outW}x${outH}.${ext}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast(`${outW}×${outH}px (${scaleFactor}倍) を保存しました！`);
+          },
+          mime,
+          0.95
+        );
+      }
+
+      scaleSlider.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val)) applyScaleFactor(val);
+      });
+
+      scaleNum.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val > 0) applyScaleFactor(val);
+      });
+
+      presetBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const s = parseFloat(btn.dataset.scale);
+          if (!isNaN(s)) applyScaleFactor(s);
+        });
+      });
+
+      // 幅入力から比率固定で倍率と高さを逆算
+      outWInput.addEventListener("input", (e) => {
+        if (!sourceImg) return;
+        const targetW = parseInt(e.target.value, 10);
+        if (!isNaN(targetW) && targetW >= 1) {
+          scaleFactor = targetW / origW;
+          outW = targetW;
+          outH = Math.max(1, Math.round(origH * scaleFactor));
+          scaleNum.value = Number(scaleFactor.toFixed(4));
+          scaleSlider.value = Math.min(8, Math.max(0.1, scaleFactor));
+          outHInput.value = outH;
+          renderScaledCanvas();
+        }
+      });
+
+      // 高さ入力から比率固定で倍率と幅を逆算
+      outHInput.addEventListener("input", (e) => {
+        if (!sourceImg) return;
+        const targetH = parseInt(e.target.value, 10);
+        if (!isNaN(targetH) && targetH >= 1) {
+          scaleFactor = targetH / origH;
+          outH = targetH;
+          outW = Math.max(1, Math.round(origW * scaleFactor));
+          scaleNum.value = Number(scaleFactor.toFixed(4));
+          scaleSlider.value = Math.min(8, Math.max(0.1, scaleFactor));
+          outWInput.value = outW;
+          renderScaledCanvas();
+        }
+      });
+
+      smoothingSelect.addEventListener("change", (e) => {
+        isPixelated = e.target.value === "pixelated";
+        renderScaledCanvas();
+      });
+
+      btnSaveImg.addEventListener("click", saveScaledImage);
+
+      btnSelectImg.addEventListener("click", () => imgInput.click());
+      dropArea.addEventListener("click", () => imgInput.click());
+
+      imgInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          loadImageFile(e.target.files[0]);
+        }
+        imgInput.value = "";
+      });
+
+      let dragCounter = 0;
+      window.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragCounter++;
+        document.body.classList.add("dragging-over");
+      });
+      window.addEventListener("dragover", (e) => e.preventDefault());
+      window.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          document.body.classList.remove("dragging-over");
+        }
+      });
+      window.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        document.body.classList.remove("dragging-over");
+        if (e.dataTransfer && e.dataTransfer.files[0]) {
+          loadImageFile(e.dataTransfer.files[0]);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
